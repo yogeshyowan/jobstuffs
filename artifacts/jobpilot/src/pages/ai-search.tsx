@@ -41,6 +41,8 @@ interface Job {
   description: string;
   source: string;
   logo?: string | null;
+  matchScore?: number;
+  matchReason?: string;
 }
 
 interface SearchLinks {
@@ -84,6 +86,7 @@ export default function AISearchPage() {
   const [hasLocation, setHasLocation] = useState(false);
   const [isRemoteOnly, setIsRemoteOnly] = useState(false);
   const [hasRapidApiKey, setHasRapidApiKey] = useState<boolean | null>(null);
+  const [aiSearchQuery, setAiSearchQuery] = useState<string | null>(null);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [resumeChoice, setResumeChoice] = useState<"same" | "tailor" | null>(null);
   const [tailorPrompt, setTailorPrompt] = useState("");
@@ -105,6 +108,7 @@ export default function AISearchPage() {
     setHasLocation(false);
     setIsRemoteOnly(false);
     setHasRapidApiKey(null);
+    setAiSearchQuery(null);
     setSelectedJob(null);
     setResumeChoice(null);
     setTailored(null);
@@ -191,9 +195,12 @@ export default function AISearchPage() {
     }
     setIsSearching(true);
     try {
-      const params = new URLSearchParams({ query: q, location: searchLocation.trim(), limit: "20" });
-      const res = await fetch(`${API}/api/ai/search-jobs?${params}`);
-      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks; usedFallback?: boolean; hasLocation?: boolean; isRemoteOnly?: boolean; hasRapidApiKey?: boolean; error?: string };
+      const res = await fetch(`${API}/api/ai/search-jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, location: searchLocation.trim(), resumeText, limit: 20 }),
+      });
+      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks; usedFallback?: boolean; hasLocation?: boolean; isRemoteOnly?: boolean; hasRapidApiKey?: boolean; aiSearchQuery?: string; error?: string };
       if (!res.ok) {
         toast.error(data.error ?? "Search failed");
         return;
@@ -204,6 +211,7 @@ export default function AISearchPage() {
       setHasLocation(data.hasLocation ?? false);
       setIsRemoteOnly(data.isRemoteOnly ?? false);
       setHasRapidApiKey(data.hasRapidApiKey ?? false);
+      setAiSearchQuery(data.aiSearchQuery ?? null);
       setStep("jobs");
     } catch {
       toast.error("Failed to search jobs");
@@ -712,6 +720,13 @@ React, TypeScript, Node.js, Python, AWS..."
             {jobs.length > 0 && <p className="text-xs text-muted-foreground">Click any job to apply with AI assistance</p>}
           </div>
 
+          {aiSearchQuery && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 rounded-md px-3 py-2 border">
+              <Sparkles className="h-3 w-3 text-primary shrink-0" />
+              <span>AI searched for: <span className="font-medium text-foreground">"{aiSearchQuery}"</span> — sorted by resume match score</span>
+            </div>
+          )}
+
           {jobs.length === 0 ? (
             <Card>
               <CardContent className="py-10 text-center space-y-3">
@@ -758,6 +773,20 @@ React, TypeScript, Node.js, Python, AWS..."
                       {job.salary && (
                         <Badge variant="secondary" className="text-[10px] py-0">{job.salary}</Badge>
                       )}
+                      {job.matchScore !== undefined && (
+                        <Badge
+                          className={`text-[10px] py-0 font-semibold ${
+                            job.matchScore >= 75
+                              ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 border-green-300 dark:border-green-700"
+                              : job.matchScore >= 50
+                              ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-amber-300 dark:border-amber-700"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                          variant="outline"
+                        >
+                          {job.matchScore}% match
+                        </Badge>
+                      )}
                     </div>
 
                     {job.tags.length > 0 && (
@@ -769,6 +798,9 @@ React, TypeScript, Node.js, Python, AWS..."
                     )}
 
                     <p className="text-xs text-muted-foreground line-clamp-2">{job.description}</p>
+                    {job.matchReason && (
+                      <p className="text-[10px] text-muted-foreground/70 mt-1 italic line-clamp-1">{job.matchReason}</p>
+                    )}
 
                     <div className="mt-3 flex items-center justify-between">
                       <a

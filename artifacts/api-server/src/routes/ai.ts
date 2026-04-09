@@ -2,8 +2,11 @@ import { Router, type IRouter } from "express";
 import multer from "multer";
 import mammoth from "mammoth";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import { openrouter } from "@workspace/integrations-openrouter-ai";
 import { db, resumesTable, activitiesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+
+const FREE_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -169,62 +172,148 @@ async function searchWithJSearch(query: string, location: string, limitNum: numb
   });
 }
 
-router.get("/ai/search-jobs", async (req, res): Promise<void> => {
-  const { query = "", location = "", limit = "20" } = req.query as Record<string, string>;
-  const limitNum = Math.min(parseInt(limit) || 20, 50);
-  const hasRapidApiKey = !!process.env.RAPIDAPI_KEY;
-  const hasLocation = location.trim().length > 0;
+router.post("/ai/search-jobs", async (req, res): Promise<void> => {
+  const { query = "", location = "", resumeText = "", limit = 20 } = req.body as {
+    query?: string; location?: string; resumeText?: string; limit?: number;
+  };
+  const limitNum = Math.min(Number(limit) || 20, 50);
 
-  if (!hasLocation) {
+  if (!location.trim()) {
     res.status(400).json({ error: "Please enter a location to search for jobs." });
     return;
   }
-
-  const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&f_TPR=r1209600&sortBy=DD`;
-  const naukriSlug = query.toLowerCase().replace(/\s+/g, "-");
-  const naukriLocSlug = location.toLowerCase().replace(/\s+/g, "-");
-  const naukriUrl = location
-    ? `https://www.naukri.com/${naukriSlug}-jobs-in-${naukriLocSlug}?jobAge=14`
-    : `https://www.naukri.com/${naukriSlug}-jobs?jobAge=14`;
-  const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(query)}&l=${encodeURIComponent(location)}&fromage=14&sort=date`;
-
-  if (!hasRapidApiKey) {
+  if (!process.env.RAPIDAPI_KEY) {
     res.status(503).json({ error: "Job search is not configured. Please add a RAPIDAPI_KEY secret." });
     return;
   }
 
-  let jobs: object[] = [];
-  let usedFallback = false;
+  // --- Step 1: AI generates an optimised JSearch query + location aliases ---
+  let searchQuery = query.trim() || "software engineer";
+  let locationAliases: string[] = [location.toLowerCase()];
 
   try {
-    const locLower = location.toLowerCase();
-    const locParts = locLower.split(/[\s,]+/).filter(p => p.length > 2);
+    const aiQueryResp = await openrouter.chat.completions.create({
+      model: FREE_MODEL,
+      max_tokens: 8192,
+      messages: [{
+        role: "system",
+        content: "You are a job search expert. Return only valid JSON, no markdown, no explanation."
+      }, {
+        role: "user",
+        content: `Given this resume and search context, return a JSON object with:
+1. "searchQuery": The best 3-6 word JSearch query string to find matching jobs (job title + 1-2 key skills)
+2. "locationAliases": An array of all common name variants for the location that might appear in job listings (city name, abbreviations, metro area, state/province, country code etc.)
 
-    const filterByLocation = (result: { location: string }[]) =>
-      result.filter(j =>
-        j.location.toLowerCase().includes(locLower) ||
-        locParts.some(part => j.location.toLowerCase().includes(part))
-      );
+Resume (summary):
+${resumeText ? resumeText.slice(0, 2000) : "Not provided"}
 
-    let result = await searchWithJSearch(query, location, limitNum * 3, "week");
+User's preferred role: ${query || "Not specified"}
+User's location: ${location}
+
+Return ONLY this JSON (no extra text):
+{"searchQuery":"...","locationAliases":["...","..."]}`
+      }]
+    });
+
+    const raw = aiQueryResp.choices[0]?.message?.content?.trim() ?? "";
+    const jsonStr = raw.startsWith("{") ? raw : raw.slice(raw.indexOf("{"));
+    const parsed = JSON.parse(jsonStr) as { searchQuery?: string; locationAliases?: string[] };
+    if (parsed.searchQuery) searchQuery = parsed.searchQuery;
+    if (Array.isArray(parsed.locationAliases) && parsed.locationAliases.length > 0) {
+      locationAliases = parsed.locationAliases.map((a: string) => a.toLowerCase());
+    }
+  } catch { /* use fallbacks */ }
+
+  // Build deep links using original query/location
+  const q = query.trim() || searchQuery;
+  const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(q)}&location=${encodeURIComponent(location)}&f_TPR=r1209600&sortBy=DD`;
+  const naukriSlug = q.toLowerCase().replace(/\s+/g, "-");
+  const naukriLocSlug = location.toLowerCase().replace(/\s+/g, "-");
+  const naukriUrl = `https://www.naukri.com/${naukriSlug}-jobs-in-${naukriLocSlug}?jobAge=14`;
+  const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(q)}&l=${encodeURIComponent(location)}&fromage=14&sort=date`;
+
+  // --- Step 2: Fetch from JSearch using AI-generated query ---
+  type JobResult = {
+    id: string; title: string; company: string; url: string; location: string;
+    jobType: string | null; tags: string[]; salary: string | null;
+    postedAt: string; description: string; source: string; logo: string | null;
+    matchScore?: number; matchReason?: string;
+  };
+
+  let rawJobs: JobResult[] = [];
+  let usedFallback = false;
+
+  const filterByLocation = (jobs: JobResult[]) =>
+    jobs.filter(j =>
+      locationAliases.some(alias =>
+        j.location.toLowerCase().includes(alias)
+      )
+    );
+
+  try {
+    let result = await searchWithJSearch(searchQuery, location, limitNum * 3, "week");
     if (result && result.length > 0) {
-      const filtered = filterByLocation(result);
-      result = filtered.length > 0 ? filtered.slice(0, limitNum) : result.slice(0, limitNum);
+      const filtered = filterByLocation(result as JobResult[]);
+      rawJobs = filtered.length > 0 ? filtered.slice(0, limitNum) : (result as JobResult[]).slice(0, limitNum);
     }
 
-    if (!result || result.length === 0) {
-      result = await searchWithJSearch(query, location, limitNum * 3, "month");
+    if (rawJobs.length === 0) {
+      result = await searchWithJSearch(searchQuery, location, limitNum * 3, "month");
       if (result && result.length > 0) {
-        const filtered = filterByLocation(result);
-        result = filtered.length > 0 ? filtered.slice(0, limitNum) : result.slice(0, limitNum);
+        const filtered = filterByLocation(result as JobResult[]);
+        rawJobs = filtered.length > 0 ? filtered.slice(0, limitNum) : (result as JobResult[]).slice(0, limitNum);
         usedFallback = true;
       }
     }
-
-    jobs = result ?? [];
   } catch {
     res.status(502).json({ error: "Failed to fetch jobs. Please try again." });
     return;
+  }
+
+  // --- Step 3: AI scores each job against the resume ---
+  let jobs: JobResult[] = rawJobs;
+
+  if (rawJobs.length > 0 && resumeText.trim().length > 50) {
+    try {
+      const jobList = rawJobs.map(j => ({
+        id: j.id,
+        title: j.title,
+        company: j.company,
+        snippet: j.description.slice(0, 200),
+      }));
+
+      const scoreResp = await openrouter.chat.completions.create({
+        model: FREE_MODEL,
+        max_tokens: 8192,
+        messages: [{
+          role: "system",
+          content: "You are a career advisor. Return only valid JSON, no markdown, no explanation."
+        }, {
+          role: "user",
+          content: `Score how well each job matches this candidate's resume. Use 0-100.
+
+Resume summary (first 1500 chars):
+${resumeText.slice(0, 1500)}
+
+Jobs to score:
+${JSON.stringify(jobList, null, 2)}
+
+Return ONLY a JSON array (no extra text):
+[{"id":"...","score":85,"reason":"2 line reason why it matches or doesn't"}]`
+        }]
+      });
+
+      const raw = scoreResp.choices[0]?.message?.content?.trim() ?? "";
+      const jsonStr = raw.startsWith("[") ? raw : raw.slice(raw.indexOf("["));
+      const scores = JSON.parse(jsonStr) as { id: string; score: number; reason: string }[];
+
+      const scoreMap = new Map(scores.map(s => [s.id, s]));
+      jobs = rawJobs.map(j => ({
+        ...j,
+        matchScore: scoreMap.get(j.id)?.score ?? 50,
+        matchReason: scoreMap.get(j.id)?.reason ?? "",
+      })).sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
+    } catch { /* return unscored jobs */ }
   }
 
   res.json({
@@ -232,8 +321,9 @@ router.get("/ai/search-jobs", async (req, res): Promise<void> => {
     total: jobs.length,
     usedFallback,
     isRemoteOnly: false,
-    hasLocation,
-    hasRapidApiKey,
+    hasLocation: true,
+    hasRapidApiKey: true,
+    aiSearchQuery: searchQuery,
     searchLinks: { linkedin: linkedInUrl, naukri: naukriUrl, indeed: indeedUrl },
   });
 });

@@ -29,7 +29,7 @@ interface ParsedResume {
 }
 
 interface Job {
-  id: number;
+  id: string | number;
   url: string;
   title: string;
   company: string;
@@ -40,6 +40,7 @@ interface Job {
   postedAt: string;
   description: string;
   source: string;
+  logo?: string | null;
 }
 
 interface SearchLinks {
@@ -81,6 +82,7 @@ export default function AISearchPage() {
   const [searchLinks, setSearchLinks] = useState<SearchLinks | null>(null);
   const [usedFallback, setUsedFallback] = useState(false);
   const [hasLocation, setHasLocation] = useState(false);
+  const [hasRapidApiKey, setHasRapidApiKey] = useState<boolean | null>(null);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [resumeChoice, setResumeChoice] = useState<"same" | "tailor" | null>(null);
   const [tailorPrompt, setTailorPrompt] = useState("");
@@ -100,6 +102,7 @@ export default function AISearchPage() {
     setSearchLinks(null);
     setUsedFallback(false);
     setHasLocation(false);
+    setHasRapidApiKey(null);
     setSelectedJob(null);
     setResumeChoice(null);
     setTailored(null);
@@ -184,11 +187,12 @@ export default function AISearchPage() {
     try {
       const params = new URLSearchParams({ query: q, location: searchLocation, limit: "20" });
       const res = await fetch(`${API}/api/ai/search-jobs?${params}`);
-      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks; usedFallback?: boolean; hasLocation?: boolean };
+      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks; usedFallback?: boolean; hasLocation?: boolean; hasRapidApiKey?: boolean };
       setJobs(data.jobs);
       setSearchLinks(data.searchLinks);
       setUsedFallback(data.usedFallback ?? false);
       setHasLocation(data.hasLocation ?? false);
+      setHasRapidApiKey(data.hasRapidApiKey ?? false);
       setStep("jobs");
     } catch {
       toast.error("Failed to search jobs");
@@ -577,6 +581,30 @@ React, TypeScript, Node.js, Python, AWS..."
       {/* Step 3: Job Listings */}
       {step === "jobs" && (
         <div className="space-y-4">
+          {/* RapidAPI key missing banner */}
+          {hasRapidApiKey === false && (
+            <Card className="border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/30">
+              <CardContent className="py-4">
+                <div className="flex gap-3">
+                  <Sparkles className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
+                      Add a free RapidAPI key to search LinkedIn &amp; Indeed directly
+                    </p>
+                    <p className="text-xs text-blue-700 dark:text-blue-400">
+                      Currently showing remote-only jobs from Remotive. Connect <strong>JSearch via RapidAPI</strong> (free — 500 requests/month) to get real LinkedIn, Indeed &amp; Glassdoor listings filtered by your location and posting date.
+                    </p>
+                    <ol className="text-xs text-blue-700 dark:text-blue-400 list-decimal ml-4 space-y-0.5 mt-1">
+                      <li>Go to <a href="https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch" target="_blank" rel="noopener noreferrer" className="underline font-medium">rapidapi.com → JSearch</a> and subscribe to the free tier</li>
+                      <li>Copy your <strong>X-RapidAPI-Key</strong> from the dashboard</li>
+                      <li>Add it as a secret named <code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">RAPIDAPI_KEY</code> in this project's Secrets panel</li>
+                    </ol>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Search again bar */}
           <Card className="p-4">
             <div className="flex flex-col sm:flex-row gap-2">

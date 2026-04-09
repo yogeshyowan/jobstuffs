@@ -119,73 +119,152 @@ interface RemotiveJob {
   description: string;
 }
 
-router.get("/ai/search-jobs", async (req, res): Promise<void> => {
-  const { query = "", location = "", limit = "20" } = req.query as Record<string, string>;
-  const limitNum = Math.min(parseInt(limit) || 20, 50);
+interface JSearchJob {
+  job_id: string;
+  employer_name: string;
+  job_title: string;
+  job_apply_link: string;
+  job_description: string;
+  job_city: string | null;
+  job_state: string | null;
+  job_country: string | null;
+  job_posted_at_datetime_utc: string;
+  job_employment_type: string | null;
+  job_required_skills: string[] | null;
+  job_min_salary: number | null;
+  job_max_salary: number | null;
+  job_salary_currency: string | null;
+  job_salary_period: string | null;
+  job_is_remote: boolean;
+  job_publisher: string | null;
+  employer_logo: string | null;
+}
 
+async function searchWithJSearch(query: string, location: string, limitNum: number, datePosted: "week" | "month") {
+  const rapidApiKey = process.env.RAPIDAPI_KEY;
+  if (!rapidApiKey) return null;
+
+  const searchQ = location ? `${query} in ${location}` : query;
+  const url = new URL("https://jsearch.p.rapidapi.com/search");
+  url.searchParams.set("query", searchQ);
+  url.searchParams.set("date_posted", datePosted);
+  url.searchParams.set("num_pages", "3");
+  url.searchParams.set("page", "1");
+
+  const resp = await fetch(url.toString(), {
+    headers: {
+      "X-RapidAPI-Key": rapidApiKey,
+      "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
+    },
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json() as { status: string; data?: JSearchJob[] };
+  if (data.status !== "OK" || !data.data) return null;
+
+  return data.data.slice(0, limitNum).map((job) => {
+    const loc = [job.job_city, job.job_state, job.job_country].filter(Boolean).join(", ");
+    const salary = job.job_min_salary && job.job_max_salary
+      ? `${job.job_salary_currency ?? ""}${job.job_min_salary}–${job.job_max_salary} ${job.job_salary_period ?? ""}`.trim()
+      : null;
+    return {
+      id: job.job_id,
+      title: job.job_title,
+      company: job.employer_name,
+      url: job.job_apply_link,
+      location: job.job_is_remote ? "Remote" : (loc || "Not specified"),
+      jobType: job.job_employment_type ?? null,
+      tags: job.job_required_skills?.slice(0, 6) ?? [],
+      salary,
+      postedAt: job.job_posted_at_datetime_utc,
+      description: job.job_description?.slice(0, 500) || "",
+      source: job.job_publisher ?? "JSearch",
+      logo: job.employer_logo ?? null,
+    };
+  });
+}
+
+async function searchWithRemotive(query: string, limitNum: number) {
   const apiUrl = `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(query)}&limit=100`;
+  const response = await fetch(apiUrl, { headers: { "Accept": "application/json" } });
+  const data = await response.json() as { jobs?: RemotiveJob[] };
+  const jobs = data.jobs ?? [];
 
-  let jobs: RemotiveJob[] = [];
-  try {
-    const response = await fetch(apiUrl, {
-      headers: { "Accept": "application/json" }
-    });
-    const data = await response.json() as { jobs?: RemotiveJob[] };
-    jobs = data.jobs ?? [];
-  } catch {
-    res.status(502).json({ error: "Failed to fetch jobs from job board" });
-    return;
-  }
+  const twoWeeksAgo = new Date(); twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+  const thirtyDaysAgo = new Date(); thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  const twoWeeksAgo = new Date();
-  twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-  // Remotive is a remote-only board — location on these jobs means eligibility
-  // (e.g. "Worldwide", "USA only"), NOT the physical office city.
-  // So we do NOT filter by the user's location here; instead we surface the
-  // LinkedIn / Naukri / Indeed deep-links for on-site / local searches.
   const mapJob = (job: RemotiveJob) => ({
-    id: job.id,
-    url: job.url,
+    id: String(job.id),
     title: job.title,
     company: job.company_name,
+    url: job.url,
     location: job.candidate_required_location || "Remote",
     jobType: job.job_type,
     tags: job.tags ?? [],
     salary: job.salary || null,
     postedAt: job.publication_date,
     description: job.description?.replace(/<[^>]*>/g, "").slice(0, 500) || "",
-    source: "remotive",
+    source: "Remotive",
+    logo: null,
   });
 
-  // First try last 2 weeks; if nothing found, fall back to last 30 days
-  let twoWeekJobs = jobs.filter(j => new Date(j.publication_date) >= twoWeeksAgo).slice(0, limitNum).map(mapJob);
+  const twoWeekJobs = jobs.filter(j => new Date(j.publication_date) >= twoWeeksAgo).slice(0, limitNum).map(mapJob);
   const usedFallback = twoWeekJobs.length === 0 && jobs.length > 0;
   const filtered = usedFallback
     ? jobs.filter(j => new Date(j.publication_date) >= thirtyDaysAgo).slice(0, limitNum).map(mapJob)
     : twoWeekJobs;
 
-  // Build direct search links for location-specific searches (LinkedIn, Naukri, Indeed)
-  const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&f_TPR=r1209600`;
-  const naukriUrl = `https://www.naukri.com/${encodeURIComponent(query.toLowerCase().replace(/\s+/g, "-"))}-jobs${location ? `-in-${encodeURIComponent(location.toLowerCase().replace(/\s+/g, "-"))}` : ""}?jobAge=14`;
-  const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(query)}&l=${encodeURIComponent(location)}&fromage=14`;
+  return { jobs: filtered, usedFallback };
+}
 
+router.get("/ai/search-jobs", async (req, res): Promise<void> => {
+  const { query = "", location = "", limit = "20" } = req.query as Record<string, string>;
+  const limitNum = Math.min(parseInt(limit) || 20, 50);
+  const hasRapidApiKey = !!process.env.RAPIDAPI_KEY;
   const hasLocation = location.trim().length > 0;
 
-  res.json({
-    jobs: filtered,
-    total: filtered.length,
-    usedFallback,
-    isRemoteOnly: true,
-    hasLocation,
-    searchLinks: {
-      linkedin: linkedInUrl,
-      naukri: naukriUrl,
-      indeed: indeedUrl,
+  const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&f_TPR=r1209600&sortBy=DD`;
+  const naukriSlug = query.toLowerCase().replace(/\s+/g, "-");
+  const naukriLocSlug = location.toLowerCase().replace(/\s+/g, "-");
+  const naukriUrl = location
+    ? `https://www.naukri.com/${naukriSlug}-jobs-in-${naukriLocSlug}?jobAge=14`
+    : `https://www.naukri.com/${naukriSlug}-jobs?jobAge=14`;
+  const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(query)}&l=${encodeURIComponent(location)}&fromage=14&sort=date`;
+
+  let jobs: object[] = [];
+  let usedFallback = false;
+  let isRemoteOnly = false;
+
+  if (hasRapidApiKey) {
+    try {
+      let result = await searchWithJSearch(query, location, limitNum, "week");
+      if (!result || result.length === 0) {
+        result = await searchWithJSearch(query, location, limitNum, "month");
+        if (result && result.length > 0) usedFallback = true;
+      }
+      jobs = result ?? [];
+    } catch { /* fall through to Remotive */ }
+  }
+
+  if (!hasRapidApiKey || jobs.length === 0) {
+    try {
+      const remotiveResult = await searchWithRemotive(query, limitNum);
+      jobs = remotiveResult.jobs;
+      usedFallback = remotiveResult.usedFallback;
+      isRemoteOnly = true;
+    } catch {
+      res.status(502).json({ error: "Failed to fetch jobs. Please try again." });
+      return;
     }
+  }
+
+  res.json({
+    jobs,
+    total: jobs.length,
+    usedFallback,
+    isRemoteOnly,
+    hasLocation,
+    hasRapidApiKey,
+    searchLinks: { linkedin: linkedInUrl, naukri: naukriUrl, indeed: indeedUrl },
   });
 });
 

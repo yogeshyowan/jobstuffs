@@ -79,6 +79,8 @@ export default function AISearchPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [searchLinks, setSearchLinks] = useState<SearchLinks | null>(null);
+  const [usedFallback, setUsedFallback] = useState(false);
+  const [hasLocation, setHasLocation] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [resumeChoice, setResumeChoice] = useState<"same" | "tailor" | null>(null);
   const [tailorPrompt, setTailorPrompt] = useState("");
@@ -164,9 +166,11 @@ export default function AISearchPage() {
     try {
       const params = new URLSearchParams({ query: q, location: searchLocation, limit: "20" });
       const res = await fetch(`${API}/api/ai/search-jobs?${params}`);
-      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks };
+      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks; usedFallback?: boolean; hasLocation?: boolean };
       setJobs(data.jobs);
       setSearchLinks(data.searchLinks);
+      setUsedFallback(data.usedFallback ?? false);
+      setHasLocation(data.hasLocation ?? false);
       setStep("jobs");
     } catch {
       toast.error("Failed to search jobs");
@@ -570,34 +574,64 @@ React, TypeScript, Node.js, Python, AWS..."
             </div>
           </Card>
 
-          {/* LinkedIn/Naukri direct search links */}
-          {searchLinks && (
+          {/* Location explanation banner — shown whenever a city was entered */}
+          {hasLocation && searchLinks && (
+            <Card className="border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30">
+              <CardContent className="py-4">
+                <div className="flex gap-3">
+                  <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-2">
+                    <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                      Office jobs in {searchLocation} — search LinkedIn, Naukri, or Indeed directly
+                    </p>
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      The jobs below are <strong>remote-first</strong> openings from Remotive. For on-site or hybrid roles in {searchLocation}, click any platform link below — your search and 2-week filter are already pre-filled.
+                    </p>
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      <a href={searchLinks.linkedin} target="_blank" rel="noopener noreferrer">
+                        <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0077B5] text-white text-sm font-semibold hover:bg-[#006097] transition-colors">
+                          <span>in</span> LinkedIn Jobs <ExternalLink className="h-3.5 w-3.5" />
+                        </button>
+                      </a>
+                      <a href={searchLinks.naukri} target="_blank" rel="noopener noreferrer">
+                        <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ef4444] text-white text-sm font-semibold hover:bg-[#dc2626] transition-colors">
+                          Naukri <ExternalLink className="h-3.5 w-3.5" />
+                        </button>
+                      </a>
+                      <a href={searchLinks.indeed} target="_blank" rel="noopener noreferrer">
+                        <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2557a7] text-white text-sm font-semibold hover:bg-[#1a4480] transition-colors">
+                          Indeed <ExternalLink className="h-3.5 w-3.5" />
+                        </button>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Remote links (when no location entered) */}
+          {!hasLocation && searchLinks && (
             <Card className="border-primary/20 bg-primary/5">
               <CardContent className="py-3">
                 <p className="text-sm font-medium mb-2 flex items-center gap-1.5">
                   <ExternalLink className="h-4 w-4 text-primary" />
-                  Also search directly on job platforms (last 2 weeks filter applied):
+                  Also search on job platforms directly (last 2 weeks filter applied):
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <a href={searchLinks.linkedin} target="_blank" rel="noopener noreferrer">
                     <Badge variant="outline" className="cursor-pointer hover:bg-primary/10 gap-1.5 py-1 px-3">
-                      <span className="text-[#0077B5] font-bold">in</span>
-                      LinkedIn Jobs
-                      <ExternalLink className="h-3 w-3" />
+                      <span className="text-[#0077B5] font-bold">in</span>LinkedIn Jobs<ExternalLink className="h-3 w-3" />
                     </Badge>
                   </a>
                   <a href={searchLinks.naukri} target="_blank" rel="noopener noreferrer">
                     <Badge variant="outline" className="cursor-pointer hover:bg-primary/10 gap-1.5 py-1 px-3">
-                      <span className="text-[#ef4444] font-bold">N</span>
-                      Naukri
-                      <ExternalLink className="h-3 w-3" />
+                      <span className="text-[#ef4444] font-bold">N</span>Naukri<ExternalLink className="h-3 w-3" />
                     </Badge>
                   </a>
                   <a href={searchLinks.indeed} target="_blank" rel="noopener noreferrer">
                     <Badge variant="outline" className="cursor-pointer hover:bg-primary/10 gap-1.5 py-1 px-3">
-                      <span className="text-[#2557a7] font-bold">i</span>
-                      Indeed
-                      <ExternalLink className="h-3 w-3" />
+                      <span className="text-[#2557a7] font-bold">i</span>Indeed<ExternalLink className="h-3 w-3" />
                     </Badge>
                   </a>
                 </div>
@@ -608,19 +642,24 @@ React, TypeScript, Node.js, Python, AWS..."
           {/* Jobs count */}
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
-              <span className="font-semibold text-foreground">{jobs.length}</span> jobs found from the last 2 weeks
+              <span className="font-semibold text-foreground">{jobs.length}</span> remote jobs
+              {usedFallback ? " (last 30 days — expanded from 2 weeks)" : " from the last 2 weeks"}
             </p>
-            <p className="text-xs text-muted-foreground">Click any job to apply with AI assistance</p>
+            {jobs.length > 0 && <p className="text-xs text-muted-foreground">Click any job to apply with AI assistance</p>}
           </div>
 
           {jobs.length === 0 ? (
             <Card>
-              <CardContent className="py-12 text-center">
-                <AlertCircle className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
-                <p className="font-medium">No remote jobs found in the last 2 weeks</p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Try a different role or use the LinkedIn/Naukri/Indeed links above to search directly.
-                </p>
+              <CardContent className="py-10 text-center space-y-3">
+                <AlertCircle className="h-10 w-10 text-muted-foreground mx-auto" />
+                <div>
+                  <p className="font-medium">No remote listings found for this role</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {hasLocation
+                      ? `For "${searchQuery}" jobs in ${searchLocation}, use the LinkedIn, Naukri, or Indeed buttons above — they search location-specific roles directly.`
+                      : "Try a broader job title like \"QA Engineer\" instead of a specific title, or use the platform links above."}
+                  </p>
+                </div>
               </CardContent>
             </Card>
           ) : (

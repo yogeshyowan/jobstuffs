@@ -140,41 +140,47 @@ router.get("/ai/search-jobs", async (req, res): Promise<void> => {
   const twoWeeksAgo = new Date();
   twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
 
-  const filtered = jobs
-    .filter((job) => {
-      const pubDate = new Date(job.publication_date);
-      if (pubDate < twoWeeksAgo) return false;
-      if (location) {
-        const loc = location.toLowerCase();
-        const jobLoc = (job.candidate_required_location ?? "").toLowerCase();
-        if (!jobLoc.includes(loc) && !jobLoc.includes("worldwide") && !jobLoc.includes("anywhere")) {
-          return false;
-        }
-      }
-      return true;
-    })
-    .slice(0, limitNum)
-    .map((job) => ({
-      id: job.id,
-      url: job.url,
-      title: job.title,
-      company: job.company_name,
-      location: job.candidate_required_location || "Remote",
-      jobType: job.job_type,
-      tags: job.tags ?? [],
-      salary: job.salary || null,
-      postedAt: job.publication_date,
-      description: job.description?.replace(/<[^>]*>/g, "").slice(0, 500) || "",
-      source: "remotive",
-    }));
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
+  // Remotive is a remote-only board — location on these jobs means eligibility
+  // (e.g. "Worldwide", "USA only"), NOT the physical office city.
+  // So we do NOT filter by the user's location here; instead we surface the
+  // LinkedIn / Naukri / Indeed deep-links for on-site / local searches.
+  const mapJob = (job: RemotiveJob) => ({
+    id: job.id,
+    url: job.url,
+    title: job.title,
+    company: job.company_name,
+    location: job.candidate_required_location || "Remote",
+    jobType: job.job_type,
+    tags: job.tags ?? [],
+    salary: job.salary || null,
+    postedAt: job.publication_date,
+    description: job.description?.replace(/<[^>]*>/g, "").slice(0, 500) || "",
+    source: "remotive",
+  });
+
+  // First try last 2 weeks; if nothing found, fall back to last 30 days
+  let twoWeekJobs = jobs.filter(j => new Date(j.publication_date) >= twoWeeksAgo).slice(0, limitNum).map(mapJob);
+  const usedFallback = twoWeekJobs.length === 0 && jobs.length > 0;
+  const filtered = usedFallback
+    ? jobs.filter(j => new Date(j.publication_date) >= thirtyDaysAgo).slice(0, limitNum).map(mapJob)
+    : twoWeekJobs;
+
+  // Build direct search links for location-specific searches (LinkedIn, Naukri, Indeed)
   const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&f_TPR=r1209600`;
   const naukriUrl = `https://www.naukri.com/${encodeURIComponent(query.toLowerCase().replace(/\s+/g, "-"))}-jobs${location ? `-in-${encodeURIComponent(location.toLowerCase().replace(/\s+/g, "-"))}` : ""}?jobAge=14`;
   const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(query)}&l=${encodeURIComponent(location)}&fromage=14`;
 
+  const hasLocation = location.trim().length > 0;
+
   res.json({
     jobs: filtered,
     total: filtered.length,
+    usedFallback,
+    isRemoteOnly: true,
+    hasLocation,
     searchLinks: {
       linkedin: linkedInUrl,
       naukri: naukriUrl,

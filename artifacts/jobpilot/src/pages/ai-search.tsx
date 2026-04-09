@@ -82,6 +82,7 @@ export default function AISearchPage() {
   const [searchLinks, setSearchLinks] = useState<SearchLinks | null>(null);
   const [usedFallback, setUsedFallback] = useState(false);
   const [hasLocation, setHasLocation] = useState(false);
+  const [isRemoteOnly, setIsRemoteOnly] = useState(false);
   const [hasRapidApiKey, setHasRapidApiKey] = useState<boolean | null>(null);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [resumeChoice, setResumeChoice] = useState<"same" | "tailor" | null>(null);
@@ -102,6 +103,7 @@ export default function AISearchPage() {
     setSearchLinks(null);
     setUsedFallback(false);
     setHasLocation(false);
+    setIsRemoteOnly(false);
     setHasRapidApiKey(null);
     setSelectedJob(null);
     setResumeChoice(null);
@@ -183,15 +185,24 @@ export default function AISearchPage() {
       toast.error("Please enter a job role to search");
       return;
     }
+    if (!searchLocation.trim()) {
+      toast.error("Please enter a location (e.g. Bangalore, Mumbai, Chennai)");
+      return;
+    }
     setIsSearching(true);
     try {
-      const params = new URLSearchParams({ query: q, location: searchLocation, limit: "20" });
+      const params = new URLSearchParams({ query: q, location: searchLocation.trim(), limit: "20" });
       const res = await fetch(`${API}/api/ai/search-jobs?${params}`);
-      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks; usedFallback?: boolean; hasLocation?: boolean; hasRapidApiKey?: boolean };
+      const data = await res.json() as { jobs: Job[]; searchLinks: SearchLinks; usedFallback?: boolean; hasLocation?: boolean; isRemoteOnly?: boolean; hasRapidApiKey?: boolean; error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "Search failed");
+        return;
+      }
       setJobs(data.jobs);
       setSearchLinks(data.searchLinks);
       setUsedFallback(data.usedFallback ?? false);
       setHasLocation(data.hasLocation ?? false);
+      setIsRemoteOnly(data.isRemoteOnly ?? false);
       setHasRapidApiKey(data.hasRapidApiKey ?? false);
       setStep("jobs");
     } catch {
@@ -627,8 +638,8 @@ React, TypeScript, Node.js, Python, AWS..."
             </div>
           </Card>
 
-          {/* Location explanation banner — shown whenever a city was entered */}
-          {hasLocation && searchLinks && (
+          {/* Location explanation banner — only shown when falling back to Remotive (remote-only) */}
+          {hasLocation && isRemoteOnly && searchLinks && (
             <Card className="border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30">
               <CardContent className="py-4">
                 <div className="flex gap-3">

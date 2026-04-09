@@ -105,20 +105,6 @@ Return exactly this JSON structure (no markdown, no explanation):
   res.json(parsed);
 });
 
-interface RemotiveJob {
-  id: number;
-  url: string;
-  title: string;
-  company_name: string;
-  category: string;
-  tags: string[];
-  job_type: string;
-  publication_date: string;
-  candidate_required_location: string;
-  salary: string;
-  description: string;
-}
-
 interface JSearchJob {
   job_id: string;
   employer_name: string;
@@ -183,44 +169,16 @@ async function searchWithJSearch(query: string, location: string, limitNum: numb
   });
 }
 
-async function searchWithRemotive(query: string, limitNum: number) {
-  const apiUrl = `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(query)}&limit=100`;
-  const response = await fetch(apiUrl, { headers: { "Accept": "application/json" } });
-  const data = await response.json() as { jobs?: RemotiveJob[] };
-  const jobs = data.jobs ?? [];
-
-  const twoWeeksAgo = new Date(); twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-  const thirtyDaysAgo = new Date(); thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-  const mapJob = (job: RemotiveJob) => ({
-    id: String(job.id),
-    title: job.title,
-    company: job.company_name,
-    url: job.url,
-    location: job.candidate_required_location || "Remote",
-    jobType: job.job_type,
-    tags: job.tags ?? [],
-    salary: job.salary || null,
-    postedAt: job.publication_date,
-    description: job.description?.replace(/<[^>]*>/g, "").slice(0, 500) || "",
-    source: "Remotive",
-    logo: null,
-  });
-
-  const twoWeekJobs = jobs.filter(j => new Date(j.publication_date) >= twoWeeksAgo).slice(0, limitNum).map(mapJob);
-  const usedFallback = twoWeekJobs.length === 0 && jobs.length > 0;
-  const filtered = usedFallback
-    ? jobs.filter(j => new Date(j.publication_date) >= thirtyDaysAgo).slice(0, limitNum).map(mapJob)
-    : twoWeekJobs;
-
-  return { jobs: filtered, usedFallback };
-}
-
 router.get("/ai/search-jobs", async (req, res): Promise<void> => {
   const { query = "", location = "", limit = "20" } = req.query as Record<string, string>;
   const limitNum = Math.min(parseInt(limit) || 20, 50);
   const hasRapidApiKey = !!process.env.RAPIDAPI_KEY;
   const hasLocation = location.trim().length > 0;
+
+  if (!hasLocation) {
+    res.status(400).json({ error: "Please enter a location to search for jobs." });
+    return;
+  }
 
   const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&f_TPR=r1209600&sortBy=DD`;
   const naukriSlug = query.toLowerCase().replace(/\s+/g, "-");
@@ -230,38 +188,50 @@ router.get("/ai/search-jobs", async (req, res): Promise<void> => {
     : `https://www.naukri.com/${naukriSlug}-jobs?jobAge=14`;
   const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(query)}&l=${encodeURIComponent(location)}&fromage=14&sort=date`;
 
-  let jobs: object[] = [];
-  let usedFallback = false;
-  let isRemoteOnly = false;
-
-  if (hasRapidApiKey) {
-    try {
-      let result = await searchWithJSearch(query, location, limitNum, "week");
-      if (!result || result.length === 0) {
-        result = await searchWithJSearch(query, location, limitNum, "month");
-        if (result && result.length > 0) usedFallback = true;
-      }
-      jobs = result ?? [];
-    } catch { /* fall through to Remotive */ }
+  if (!hasRapidApiKey) {
+    res.status(503).json({ error: "Job search is not configured. Please add a RAPIDAPI_KEY secret." });
+    return;
   }
 
-  if (!hasRapidApiKey || jobs.length === 0) {
-    try {
-      const remotiveResult = await searchWithRemotive(query, limitNum);
-      jobs = remotiveResult.jobs;
-      usedFallback = remotiveResult.usedFallback;
-      isRemoteOnly = true;
-    } catch {
-      res.status(502).json({ error: "Failed to fetch jobs. Please try again." });
-      return;
+  let jobs: object[] = [];
+  let usedFallback = false;
+
+  try {
+    const locLower = location.toLowerCase();
+    const locParts = locLower.split(/[\s,]+/).filter(p => p.length > 2);
+
+    const filterByLocation = (result: { location: string }[]) =>
+      result.filter(j =>
+        j.location.toLowerCase().includes(locLower) ||
+        locParts.some(part => j.location.toLowerCase().includes(part))
+      );
+
+    let result = await searchWithJSearch(query, location, limitNum * 3, "week");
+    if (result && result.length > 0) {
+      const filtered = filterByLocation(result);
+      result = filtered.length > 0 ? filtered.slice(0, limitNum) : result.slice(0, limitNum);
     }
+
+    if (!result || result.length === 0) {
+      result = await searchWithJSearch(query, location, limitNum * 3, "month");
+      if (result && result.length > 0) {
+        const filtered = filterByLocation(result);
+        result = filtered.length > 0 ? filtered.slice(0, limitNum) : result.slice(0, limitNum);
+        usedFallback = true;
+      }
+    }
+
+    jobs = result ?? [];
+  } catch {
+    res.status(502).json({ error: "Failed to fetch jobs. Please try again." });
+    return;
   }
 
   res.json({
     jobs,
     total: jobs.length,
     usedFallback,
-    isRemoteOnly,
+    isRemoteOnly: false,
     hasLocation,
     hasRapidApiKey,
     searchLinks: { linkedin: linkedInUrl, naukri: naukriUrl, indeed: indeedUrl },

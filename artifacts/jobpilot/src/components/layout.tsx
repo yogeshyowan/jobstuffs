@@ -8,7 +8,7 @@ import {
   Users,
   MessageSquare,
   Wand2,
-  Settings,
+  Sparkles,
   Menu,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { ThemeToggle } from "./theme-toggle";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/ai-search", label: "AI Job Search", icon: Sparkles, highlight: true },
   { href: "/jobs", label: "Job Board", icon: Briefcase },
   { href: "/applications", label: "Applications", icon: KanbanSquare },
   { href: "/resumes", label: "Resumes", icon: FileText },
@@ -51,12 +52,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer ${
                     isActive
                       ? "bg-primary text-primary-foreground shadow-sm"
+                      : item.highlight && !isActive
+                      ? "text-primary bg-primary/10 hover:bg-primary/20"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                   data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
                 >
                   <item.icon className="h-4 w-4" />
                   {item.label}
+                  {item.highlight && !isActive && (
+                    <span className="ml-auto text-[10px] bg-primary text-primary-foreground rounded px-1 py-0.5 font-bold">AI</span>
+                  )}
                 </div>
               </Link>
             );
@@ -103,11 +109,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
                           className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer ${
                             isActive
                               ? "bg-primary text-primary-foreground shadow-sm"
+                              : item.highlight && !isActive
+                              ? "text-primary bg-primary/10 hover:bg-primary/20"
                               : "text-muted-foreground hover:bg-muted hover:text-foreground"
                           }`}
                         >
                           <item.icon className="h-4 w-4" />
                           {item.label}
+                          {item.highlight && !isActive && (
+                            <span className="ml-auto text-[10px] bg-primary text-primary-foreground rounded px-1 py-0.5 font-bold">AI</span>
+                          )}
                         </div>
                       </Link>
                     );

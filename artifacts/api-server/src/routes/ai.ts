@@ -1,0 +1,288 @@
+import { Router, type IRouter } from "express";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import { db, resumesTable, activitiesTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+
+const router: IRouter = Router();
+
+router.post("/ai/parse-resume", async (req, res): Promise<void> => {
+  const { text } = req.body as { text?: string };
+  if (!text || text.trim().length < 20) {
+    res.status(400).json({ error: "Resume text is required (min 20 characters)" });
+    return;
+  }
+
+  const completion = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    max_completion_tokens: 4096,
+    messages: [
+      {
+        role: "system",
+        content: `You are an expert resume parser. Extract structured data from resume text and return valid JSON only. 
+Return exactly this JSON structure (no markdown, no explanation):
+{
+  "fullName": "string",
+  "email": "string or null",
+  "phone": "string or null",
+  "location": "string or null",
+  "currentTitle": "string - their most recent job title or target role",
+  "summary": "string - professional summary (2-3 sentences)",
+  "skills": ["array", "of", "skill", "strings"],
+  "primaryRole": "string - the main job role to search for (e.g. Software Engineer, Product Manager)",
+  "yearsOfExperience": "number or null",
+  "education": [{"degree": "string", "institution": "string", "year": "string or null"}],
+  "experience": [{"title": "string", "company": "string", "duration": "string", "description": "string"}],
+  "searchKeywords": ["array", "of", "3-5 job", "search keywords derived from skills and role"]
+}`
+      },
+      {
+        role: "user",
+        content: `Parse this resume:\n\n${text}`
+      }
+    ]
+  });
+
+  const raw = completion.choices[0]?.message?.content ?? "{}";
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = { error: "Could not parse resume. Please check the text and try again.", raw };
+  }
+
+  res.json(parsed);
+});
+
+interface RemotiveJob {
+  id: number;
+  url: string;
+  title: string;
+  company_name: string;
+  category: string;
+  tags: string[];
+  job_type: string;
+  publication_date: string;
+  candidate_required_location: string;
+  salary: string;
+  description: string;
+}
+
+router.get("/ai/search-jobs", async (req, res): Promise<void> => {
+  const { query = "", location = "", limit = "20" } = req.query as Record<string, string>;
+  const limitNum = Math.min(parseInt(limit) || 20, 50);
+
+  const apiUrl = `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(query)}&limit=100`;
+
+  let jobs: RemotiveJob[] = [];
+  try {
+    const response = await fetch(apiUrl, {
+      headers: { "Accept": "application/json" }
+    });
+    const data = await response.json() as { jobs?: RemotiveJob[] };
+    jobs = data.jobs ?? [];
+  } catch {
+    res.status(502).json({ error: "Failed to fetch jobs from job board" });
+    return;
+  }
+
+  const twoWeeksAgo = new Date();
+  twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+
+  const filtered = jobs
+    .filter((job) => {
+      const pubDate = new Date(job.publication_date);
+      if (pubDate < twoWeeksAgo) return false;
+      if (location) {
+        const loc = location.toLowerCase();
+        const jobLoc = (job.candidate_required_location ?? "").toLowerCase();
+        if (!jobLoc.includes(loc) && !jobLoc.includes("worldwide") && !jobLoc.includes("anywhere")) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .slice(0, limitNum)
+    .map((job) => ({
+      id: job.id,
+      url: job.url,
+      title: job.title,
+      company: job.company_name,
+      location: job.candidate_required_location || "Remote",
+      jobType: job.job_type,
+      tags: job.tags ?? [],
+      salary: job.salary || null,
+      postedAt: job.publication_date,
+      description: job.description?.replace(/<[^>]*>/g, "").slice(0, 500) || "",
+      source: "remotive",
+    }));
+
+  const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&f_TPR=r1209600`;
+  const naukriUrl = `https://www.naukri.com/${encodeURIComponent(query.toLowerCase().replace(/\s+/g, "-"))}-jobs${location ? `-in-${encodeURIComponent(location.toLowerCase().replace(/\s+/g, "-"))}` : ""}?jobAge=14`;
+  const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(query)}&l=${encodeURIComponent(location)}&fromage=14`;
+
+  res.json({
+    jobs: filtered,
+    total: filtered.length,
+    searchLinks: {
+      linkedin: linkedInUrl,
+      naukri: naukriUrl,
+      indeed: indeedUrl,
+    }
+  });
+});
+
+router.post("/ai/tailor-resume", async (req, res): Promise<void> => {
+  const { resumeText, jobTitle, jobDescription, prompt, resumeId } = req.body as {
+    resumeText?: string;
+    jobTitle?: string;
+    jobDescription?: string;
+    prompt?: string;
+    resumeId?: number;
+  };
+
+  let baseResume = resumeText ?? "";
+
+  if (resumeId && !baseResume) {
+    const [resume] = await db.select().from(resumesTable).where(eq(resumesTable.id, resumeId));
+    if (resume) {
+      baseResume = `
+Name: ${resume.fullName}
+Email: ${resume.email ?? ""}
+Phone: ${resume.phone ?? ""}
+Location: ${resume.location ?? ""}
+Summary: ${resume.summary ?? ""}
+Skills: ${(resume.skills as string[] ?? []).join(", ")}
+Experience: ${JSON.stringify(resume.experience ?? [])}
+Education: ${JSON.stringify(resume.education ?? [])}
+      `.trim();
+    }
+  }
+
+  if (!baseResume) {
+    res.status(400).json({ error: "Resume text or resumeId is required" });
+    return;
+  }
+
+  const systemPrompt = jobDescription
+    ? `You are an expert resume writer and career coach. Your task is to tailor a resume to perfectly match a specific job description.
+
+Rules:
+- Keep all real experience and facts — do NOT fabricate anything
+- Rewrite the summary to directly address the job requirements
+- Reorder and emphasize skills that match the job description
+- Adjust experience bullet points to highlight relevant achievements
+- Add relevant keywords from the job description naturally
+- Return the complete tailored resume in plain text format, properly structured
+- Make it ATS-friendly`
+    : `You are an expert resume writer. Improve this resume based on the user's instructions. Keep all facts accurate.`;
+
+  const userMessage = jobDescription
+    ? `Job Title: ${jobTitle ?? "Not specified"}
+
+Job Description:
+${jobDescription}
+
+Original Resume:
+${baseResume}
+
+${prompt ? `Additional instructions: ${prompt}` : ""}
+
+Please tailor this resume to perfectly match the job description above.`
+    : `Resume:
+${baseResume}
+
+Instructions: ${prompt}
+
+Please update the resume based on the instructions above.`;
+
+  const completion = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    max_completion_tokens: 4096,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userMessage }
+    ]
+  });
+
+  const tailoredText = completion.choices[0]?.message?.content ?? "";
+
+  const parsedCompletion = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    max_completion_tokens: 2048,
+    messages: [
+      {
+        role: "system",
+        content: `Extract structured resume data from this resume text and return valid JSON only (no markdown):
+{
+  "summary": "string",
+  "skills": ["array", "of", "skills"],
+  "experience": [{"title": "string", "company": "string", "duration": "string", "description": "string"}],
+  "education": [{"degree": "string", "institution": "string", "year": "string or null"}],
+  "changes": ["list of 3-5 key changes made to tailor the resume"]
+}`
+      },
+      { role: "user", content: tailoredText }
+    ]
+  });
+
+  let structured: Record<string, unknown> = {};
+  try {
+    structured = JSON.parse(parsedCompletion.choices[0]?.message?.content ?? "{}");
+  } catch {
+    structured = {};
+  }
+
+  res.json({
+    tailoredText,
+    structured,
+    changes: (structured.changes as string[]) ?? [],
+  });
+});
+
+router.post("/ai/generate-cover-letter", async (req, res): Promise<void> => {
+  const { resumeText, jobTitle, company, jobDescription } = req.body as {
+    resumeText?: string;
+    jobTitle?: string;
+    company?: string;
+    jobDescription?: string;
+  };
+
+  if (!resumeText || !jobDescription) {
+    res.status(400).json({ error: "resumeText and jobDescription are required" });
+    return;
+  }
+
+  const completion = await openai.chat.completions.create({
+    model: "gpt-5.2",
+    max_completion_tokens: 2048,
+    messages: [
+      {
+        role: "system",
+        content: `You are an expert cover letter writer. Write a compelling, personalized cover letter that:
+- Opens with a strong hook (not "I am applying for...")
+- Highlights 2-3 most relevant achievements that match the job
+- Shows genuine enthusiasm for the company/role
+- Closes with a confident call to action
+- Is 3-4 paragraphs, professional but warm in tone
+- Under 400 words`
+      },
+      {
+        role: "user",
+        content: `Write a cover letter for:
+Job: ${jobTitle ?? "the position"} at ${company ?? "the company"}
+
+Job Description:
+${jobDescription}
+
+My Resume:
+${resumeText}
+
+Write a tailored cover letter.`
+      }
+    ]
+  });
+
+  res.json({ coverLetter: completion.choices[0]?.message?.content ?? "" });
+});
+
+export default router;

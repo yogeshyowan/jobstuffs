@@ -1,6 +1,7 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as SonnerToaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Layout } from "@/components/layout";
@@ -13,6 +14,7 @@ import Applications from "@/pages/applications";
 import Contacts from "@/pages/contacts";
 import Interviews from "@/pages/interviews";
 import Skills from "@/pages/skills";
+import AISearch from "@/pages/ai-search";
 
 const queryClient = new QueryClient();
 
@@ -21,6 +23,7 @@ function Router() {
     <Layout>
       <Switch>
         <Route path="/" component={Dashboard} />
+        <Route path="/ai-search" component={AISearch} />
         <Route path="/jobs" component={Jobs} />
         <Route path="/resumes" component={Resumes} />
         <Route path="/applications" component={Applications} />
@@ -42,6 +45,7 @@ function App() {
             <Router />
           </WouterRouter>
           <Toaster />
+          <SonnerToaster richColors />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>

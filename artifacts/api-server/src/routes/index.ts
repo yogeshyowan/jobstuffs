@@ -7,6 +7,7 @@ import contactsRouter from "./contacts";
 import interviewsRouter from "./interviews";
 import skillsRouter from "./skills";
 import dashboardRouter from "./dashboard";
+import aiRouter from "./ai";
 
 const router: IRouter = Router();
 
@@ -18,5 +19,6 @@ router.use(contactsRouter);
 router.use(interviewsRouter);
 router.use(skillsRouter);
 router.use(dashboardRouter);
+router.use(aiRouter);
 
 export default router;

@@ -39,10 +39,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen w-full bg-background flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex w-64 flex-col border-r bg-card h-screen sticky top-0">
-        <div className="flex h-14 items-center px-4 border-b font-bold text-lg text-primary tracking-tight">
-          <Wand2 className="mr-2 h-5 w-5" />
-          JobPilot
-        </div>
+        <Link href="/">
+          <div className="flex h-14 items-center px-4 border-b font-bold text-lg text-primary tracking-tight cursor-pointer hover:bg-primary/5 transition-colors">
+            <Wand2 className="mr-2 h-5 w-5" />
+            JobPilot
+          </div>
+        </Link>
         <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
           {NAV_ITEMS.map((item) => {
             const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
@@ -82,10 +84,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {/* Mobile Header & Main Content */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <header className="md:hidden flex h-14 items-center justify-between px-4 border-b bg-card sticky top-0 z-30">
-          <div className="flex items-center gap-2 font-bold text-primary tracking-tight">
-            <Wand2 className="h-5 w-5" />
-            JobPilot
-          </div>
+          <Link href="/">
+            <div className="flex items-center gap-2 font-bold text-primary tracking-tight cursor-pointer">
+              <Wand2 className="h-5 w-5" />
+              JobPilot
+            </div>
+          </Link>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>

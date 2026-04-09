@@ -91,6 +91,24 @@ export default function AISearchPage() {
   const [copied, setCopied] = useState(false);
   const [copiedCover, setCopiedCover] = useState(false);
 
+  function resetFlow() {
+    setStep("upload");
+    setUploadedFile(null);
+    setResumeText("");
+    setParsed(null);
+    setJobs([]);
+    setSearchLinks(null);
+    setUsedFallback(false);
+    setHasLocation(false);
+    setSelectedJob(null);
+    setResumeChoice(null);
+    setTailored(null);
+    setCoverLetter(null);
+    setSearchQuery("");
+    setSearchLocation("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   const handleFileDrop = useCallback((file: File) => {
     const allowed = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword", "text/plain"];
     if (!allowed.includes(file.type)) {
@@ -254,11 +272,12 @@ export default function AISearchPage() {
               else if (step === "jobs") setStep("parsed");
               else if (step === "tailor") setStep("jobs");
             }}
+            title="Go back"
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
         )}
-        <div>
+        <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Sparkles className="h-6 w-6 text-primary" />
             AI Job Search
@@ -267,6 +286,12 @@ export default function AISearchPage() {
             Upload your resume → find matching jobs → apply with a tailored resume
           </p>
         </div>
+        {step !== "upload" && (
+          <Button variant="outline" size="sm" onClick={resetFlow} className="shrink-0 text-xs gap-1.5">
+            <Upload className="h-3.5 w-3.5" />
+            Re-upload Resume
+          </Button>
+        )}
       </div>
 
       {/* Progress Steps */}

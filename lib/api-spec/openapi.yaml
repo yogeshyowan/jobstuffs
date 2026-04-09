@@ -1,22 +1,35 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: JobPilot API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: resumes
+    description: Resume management
+  - name: jobs
+    description: Job listings and matching
+  - name: applications
+    description: Application tracking
+  - name: contacts
+    description: Recruiter contacts and outreach
+  - name: interviews
+    description: Interview prep
+  - name: skills
+    description: Skill gap analysis
+  - name: dashboard
+    description: Dashboard summaries
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +37,585 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /resumes:
+    get:
+      operationId: listResumes
+      tags: [resumes]
+      summary: List all resumes
+      responses:
+        "200":
+          description: List of resumes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Resume"
+    post:
+      operationId: createResume
+      tags: [resumes]
+      summary: Create a new resume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateResumeBody"
+      responses:
+        "201":
+          description: Resume created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resume"
+
+  /resumes/{id}:
+    get:
+      operationId: getResume
+      tags: [resumes]
+      summary: Get a single resume
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Resume found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resume"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateResume
+      tags: [resumes]
+      summary: Update a resume
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateResumeBody"
+      responses:
+        "200":
+          description: Resume updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resume"
+    delete:
+      operationId: deleteResume
+      tags: [resumes]
+      summary: Delete a resume
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Resume deleted
+
+  /resumes/{id}/tailor:
+    post:
+      operationId: tailorResume
+      tags: [resumes]
+      summary: Create a tailored copy of a resume for a specific job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TailorResumeBody"
+      responses:
+        "201":
+          description: Tailored resume created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Resume"
+
+  /jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List saved jobs
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [new, saved, applied, interviewing, offered, rejected, archived]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: source
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+    post:
+      operationId: createJob
+      tags: [jobs]
+      summary: Add a new job listing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobBody"
+      responses:
+        "201":
+          description: Job created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get a single job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateJob
+      tags: [jobs]
+      summary: Update a job listing
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateJobBody"
+      responses:
+        "200":
+          description: Job updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+    delete:
+      operationId: deleteJob
+      tags: [jobs]
+      summary: Delete a job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Job deleted
+
+  /jobs/{id}/match-score:
+    get:
+      operationId: getJobMatchScore
+      tags: [jobs]
+      summary: Get match score between a job and default resume
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Match score
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchScore"
+
+  /applications:
+    get:
+      operationId: listApplications
+      tags: [applications]
+      summary: List all applications
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, submitted, under_review, interview_scheduled, offered, rejected, withdrawn]
+      responses:
+        "200":
+          description: List of applications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Application"
+    post:
+      operationId: createApplication
+      tags: [applications]
+      summary: Create a new application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApplicationBody"
+      responses:
+        "201":
+          description: Application created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+
+  /applications/{id}:
+    get:
+      operationId: getApplication
+      tags: [applications]
+      summary: Get a single application
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Application found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+    patch:
+      operationId: updateApplication
+      tags: [applications]
+      summary: Update an application
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApplicationBody"
+      responses:
+        "200":
+          description: Application updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+    delete:
+      operationId: deleteApplication
+      tags: [applications]
+      summary: Delete an application
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Application deleted
+
+  /contacts:
+    get:
+      operationId: listContacts
+      tags: [contacts]
+      summary: List recruiter contacts
+      responses:
+        "200":
+          description: List of contacts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Contact"
+    post:
+      operationId: createContact
+      tags: [contacts]
+      summary: Add a recruiter contact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateContactBody"
+      responses:
+        "201":
+          description: Contact created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+
+  /contacts/{id}:
+    get:
+      operationId: getContact
+      tags: [contacts]
+      summary: Get a single contact
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Contact found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+    patch:
+      operationId: updateContact
+      tags: [contacts]
+      summary: Update a contact
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateContactBody"
+      responses:
+        "200":
+          description: Contact updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+    delete:
+      operationId: deleteContact
+      tags: [contacts]
+      summary: Delete a contact
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Contact deleted
+
+  /interviews:
+    get:
+      operationId: listInterviewPreps
+      tags: [interviews]
+      summary: List interview prep sessions
+      responses:
+        "200":
+          description: List of interview preps
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InterviewPrep"
+    post:
+      operationId: createInterviewPrep
+      tags: [interviews]
+      summary: Create an interview prep session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInterviewPrepBody"
+      responses:
+        "201":
+          description: Interview prep created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InterviewPrep"
+
+  /interviews/{id}:
+    get:
+      operationId: getInterviewPrep
+      tags: [interviews]
+      summary: Get a single interview prep
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Interview prep found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InterviewPrep"
+    patch:
+      operationId: updateInterviewPrep
+      tags: [interviews]
+      summary: Update an interview prep session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInterviewPrepBody"
+      responses:
+        "200":
+          description: Interview prep updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InterviewPrep"
+    delete:
+      operationId: deleteInterviewPrep
+      tags: [interviews]
+      summary: Delete an interview prep
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Interview prep deleted
+
+  /skills/analysis:
+    post:
+      operationId: analyzeSkillGaps
+      tags: [skills]
+      summary: Analyze skill gaps between resume and target job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SkillGapRequest"
+      responses:
+        "200":
+          description: Skill gap analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillGapAnalysis"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard summary with stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/recent-activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Get recent activity feed
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
+  /dashboard/application-stats:
+    get:
+      operationId: getApplicationStats
+      tags: [dashboard]
+      summary: Get application statistics by status
+      responses:
+        "200":
+          description: Application statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationStats"
+
+  /dashboard/upcoming-interviews:
+    get:
+      operationId: getUpcomingInterviews
+      tags: [dashboard]
+      summary: Get upcoming interview dates
+      responses:
+        "200":
+          description: Upcoming interviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UpcomingInterview"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +626,684 @@ components:
       required:
         - status
 
+    Resume:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        location:
+          type: string
+        summary:
+          type: string
+        experience:
+          type: string
+        education:
+          type: string
+        skills:
+          type: string
+        certifications:
+          type: string
+        isDefault:
+          type: boolean
+        tailoredForJobId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - fullName
+        - email
+        - phone
+        - location
+        - summary
+        - experience
+        - education
+        - skills
+        - certifications
+        - isDefault
+        - tailoredForJobId
+        - createdAt
+        - updatedAt
+
+    CreateResumeBody:
+      type: object
+      properties:
+        title:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        location:
+          type: string
+        summary:
+          type: string
+        experience:
+          type: string
+        education:
+          type: string
+        skills:
+          type: string
+        certifications:
+          type: string
+        isDefault:
+          type: boolean
+      required:
+        - title
+        - fullName
+        - email
+        - summary
+        - experience
+        - education
+        - skills
+
+    UpdateResumeBody:
+      type: object
+      properties:
+        title:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        location:
+          type: string
+        summary:
+          type: string
+        experience:
+          type: string
+        education:
+          type: string
+        skills:
+          type: string
+        certifications:
+          type: string
+        isDefault:
+          type: boolean
+
+    TailorResumeBody:
+      type: object
+      properties:
+        jobId:
+          type: integer
+      required:
+        - jobId
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        company:
+          type: string
+        location:
+          type: string
+        description:
+          type: string
+        requirements:
+          type: string
+        salary:
+          type: string
+        jobType:
+          type: string
+          enum: [full_time, part_time, contract, internship, remote]
+        source:
+          type: string
+        sourceUrl:
+          type: string
+        status:
+          type: string
+          enum: [new, saved, applied, interviewing, offered, rejected, archived]
+        matchScore:
+          type: ["integer", "null"]
+        notes:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - company
+        - location
+        - description
+        - requirements
+        - salary
+        - jobType
+        - source
+        - sourceUrl
+        - status
+        - matchScore
+        - notes
+        - createdAt
+        - updatedAt
+
+    CreateJobBody:
+      type: object
+      properties:
+        title:
+          type: string
+        company:
+          type: string
+        location:
+          type: string
+        description:
+          type: string
+        requirements:
+          type: string
+        salary:
+          type: string
+        jobType:
+          type: string
+          enum: [full_time, part_time, contract, internship, remote]
+        source:
+          type: string
+        sourceUrl:
+          type: string
+        status:
+          type: string
+          enum: [new, saved, applied, interviewing, offered, rejected, archived]
+        notes:
+          type: string
+      required:
+        - title
+        - company
+        - location
+        - description
+        - source
+
+    UpdateJobBody:
+      type: object
+      properties:
+        title:
+          type: string
+        company:
+          type: string
+        location:
+          type: string
+        description:
+          type: string
+        requirements:
+          type: string
+        salary:
+          type: string
+        jobType:
+          type: string
+          enum: [full_time, part_time, contract, internship, remote]
+        source:
+          type: string
+        sourceUrl:
+          type: string
+        status:
+          type: string
+          enum: [new, saved, applied, interviewing, offered, rejected, archived]
+        matchScore:
+          type: ["integer", "null"]
+        notes:
+          type: string
+
+    MatchScore:
+      type: object
+      properties:
+        jobId:
+          type: integer
+        score:
+          type: integer
+        matchedSkills:
+          type: array
+          items:
+            type: string
+        missingSkills:
+          type: array
+          items:
+            type: string
+        suggestions:
+          type: array
+          items:
+            type: string
+      required:
+        - jobId
+        - score
+        - matchedSkills
+        - missingSkills
+        - suggestions
+
+    Application:
+      type: object
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: integer
+        resumeId:
+          type: ["integer", "null"]
+        status:
+          type: string
+          enum: [draft, submitted, under_review, interview_scheduled, offered, rejected, withdrawn]
+        appliedAt:
+          type: ["string", "null"]
+          format: date-time
+        coverLetter:
+          type: string
+        notes:
+          type: string
+        jobTitle:
+          type: string
+        company:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - jobId
+        - resumeId
+        - status
+        - appliedAt
+        - coverLetter
+        - notes
+        - jobTitle
+        - company
+        - createdAt
+        - updatedAt
+
+    CreateApplicationBody:
+      type: object
+      properties:
+        jobId:
+          type: integer
+        resumeId:
+          type: ["integer", "null"]
+        status:
+          type: string
+          enum: [draft, submitted, under_review, interview_scheduled, offered, rejected, withdrawn]
+        coverLetter:
+          type: string
+        notes:
+          type: string
+      required:
+        - jobId
+
+    UpdateApplicationBody:
+      type: object
+      properties:
+        resumeId:
+          type: ["integer", "null"]
+        status:
+          type: string
+          enum: [draft, submitted, under_review, interview_scheduled, offered, rejected, withdrawn]
+        appliedAt:
+          type: ["string", "null"]
+          format: date-time
+        coverLetter:
+          type: string
+        notes:
+          type: string
+
+    Contact:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        title:
+          type: string
+        company:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        linkedinUrl:
+          type: string
+        notes:
+          type: string
+        lastContactedAt:
+          type: ["string", "null"]
+          format: date-time
+        relationship:
+          type: string
+          enum: [recruiter, hiring_manager, referral, connection, other]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - title
+        - company
+        - email
+        - phone
+        - linkedinUrl
+        - notes
+        - lastContactedAt
+        - relationship
+        - createdAt
+        - updatedAt
+
+    CreateContactBody:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        company:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        linkedinUrl:
+          type: string
+        notes:
+          type: string
+        relationship:
+          type: string
+          enum: [recruiter, hiring_manager, referral, connection, other]
+      required:
+        - name
+        - company
+
+    UpdateContactBody:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        company:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        linkedinUrl:
+          type: string
+        notes:
+          type: string
+        lastContactedAt:
+          type: ["string", "null"]
+          format: date-time
+        relationship:
+          type: string
+          enum: [recruiter, hiring_manager, referral, connection, other]
+
+    InterviewPrep:
+      type: object
+      properties:
+        id:
+          type: integer
+        jobId:
+          type: ["integer", "null"]
+        type:
+          type: string
+          enum: [behavioral, technical, system_design, case_study, general]
+        question:
+          type: string
+        answer:
+          type: string
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        category:
+          type: string
+        notes:
+          type: string
+        practiced:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - jobId
+        - type
+        - question
+        - answer
+        - difficulty
+        - category
+        - notes
+        - practiced
+        - createdAt
+        - updatedAt
+
+    CreateInterviewPrepBody:
+      type: object
+      properties:
+        jobId:
+          type: ["integer", "null"]
+        type:
+          type: string
+          enum: [behavioral, technical, system_design, case_study, general]
+        question:
+          type: string
+        answer:
+          type: string
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        category:
+          type: string
+        notes:
+          type: string
+      required:
+        - type
+        - question
+
+    UpdateInterviewPrepBody:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [behavioral, technical, system_design, case_study, general]
+        question:
+          type: string
+        answer:
+          type: string
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        category:
+          type: string
+        notes:
+          type: string
+        practiced:
+          type: boolean
+
+    SkillGapRequest:
+      type: object
+      properties:
+        resumeId:
+          type: integer
+        jobId:
+          type: integer
+      required:
+        - resumeId
+        - jobId
+
+    SkillGapAnalysis:
+      type: object
+      properties:
+        resumeId:
+          type: integer
+        jobId:
+          type: integer
+        currentSkills:
+          type: array
+          items:
+            type: string
+        requiredSkills:
+          type: array
+          items:
+            type: string
+        missingSkills:
+          type: array
+          items:
+            type: string
+        recommendations:
+          type: array
+          items:
+            type: string
+        overallScore:
+          type: integer
+      required:
+        - resumeId
+        - jobId
+        - currentSkills
+        - requiredSkills
+        - missingSkills
+        - recommendations
+        - overallScore
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalJobs:
+          type: integer
+        totalApplications:
+          type: integer
+        activeApplications:
+          type: integer
+        interviewsScheduled:
+          type: integer
+        offersReceived:
+          type: integer
+        resumeCount:
+          type: integer
+        contactCount:
+          type: integer
+        avgMatchScore:
+          type: integer
+      required:
+        - totalJobs
+        - totalApplications
+        - activeApplications
+        - interviewsScheduled
+        - offersReceived
+        - resumeCount
+        - contactCount
+        - avgMatchScore
+
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [application_submitted, status_changed, interview_scheduled, resume_created, contact_added, job_saved]
+        title:
+          type: string
+        description:
+          type: string
+        entityId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - type
+        - title
+        - description
+        - entityId
+        - createdAt
+
+    ApplicationStats:
+      type: object
+      properties:
+        draft:
+          type: integer
+        submitted:
+          type: integer
+        underReview:
+          type: integer
+        interviewScheduled:
+          type: integer
+        offered:
+          type: integer
+        rejected:
+          type: integer
+        withdrawn:
+          type: integer
+        weeklyApplications:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeeklyCount"
+      required:
+        - draft
+        - submitted
+        - underReview
+        - interviewScheduled
+        - offered
+        - rejected
+        - withdrawn
+        - weeklyApplications
+
+    WeeklyCount:
+      type: object
+      properties:
+        week:
+          type: string
+        count:
+          type: integer
+      required:
+        - week
+        - count
+
+    UpcomingInterview:
+      type: object
+      properties:
+        id:
+          type: integer
+        jobTitle:
+          type: string
+        company:
+          type: string
+        interviewDate:
+          type: string
+          format: date-time
+        type:
+          type: string
+        notes:
+          type: string
+      required:
+        - id
+        - jobTitle
+        - company
+        - interviewDate
+        - type
+        - notes

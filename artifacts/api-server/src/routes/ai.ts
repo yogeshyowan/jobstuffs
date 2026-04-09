@@ -1,9 +1,61 @@
 import { Router, type IRouter } from "express";
+import multer from "multer";
+import mammoth from "mammoth";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { db, resumesTable, activitiesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/msword",
+      "text/plain",
+    ];
+    if (allowed.includes(file.mimetype)) cb(null, true);
+    else cb(new Error("Only PDF, DOCX, DOC, and TXT files are supported"));
+  },
+});
+
 const router: IRouter = Router();
+
+router.post("/ai/upload-resume", upload.single("file"), async (req, res): Promise<void> => {
+  const file = req.file;
+  if (!file) {
+    res.status(400).json({ error: "No file uploaded" });
+    return;
+  }
+
+  let text = "";
+  try {
+    if (file.mimetype === "application/pdf") {
+      const pdfParse = (await import("pdf-parse/lib/pdf-parse.js" as string)).default as (buf: Buffer) => Promise<{ text: string }>;
+      const parsed = await pdfParse(file.buffer);
+      text = parsed.text;
+    } else if (
+      file.mimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+      file.mimetype === "application/msword"
+    ) {
+      const result = await mammoth.extractRawText({ buffer: file.buffer });
+      text = result.value;
+    } else {
+      text = file.buffer.toString("utf-8");
+    }
+  } catch (err) {
+    res.status(422).json({ error: "Could not extract text from file. Please paste the text manually." });
+    return;
+  }
+
+  if (!text || text.trim().length < 20) {
+    res.status(422).json({ error: "Could not extract readable text from file. Try pasting the text directly." });
+    return;
+  }
+
+  res.json({ text: text.trim() });
+});
 
 router.post("/ai/parse-resume", async (req, res): Promise<void> => {
   const { text } = req.body as { text?: string };

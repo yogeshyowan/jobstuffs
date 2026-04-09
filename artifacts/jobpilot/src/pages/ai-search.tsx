@@ -1,16 +1,14 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import {
   Sparkles, Upload, Search, ChevronRight, ExternalLink, Briefcase,
   MapPin, Clock, CheckCircle2, AlertCircle, Wand2, RefreshCw,
-  FileText, Building2, Tag, ArrowLeft, Copy, Check, X
+  FileText, Building2, ArrowLeft, Copy, Check, File
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -68,7 +66,12 @@ function timeAgo(dateStr: string) {
 
 export default function AISearchPage() {
   const [step, setStep] = useState<Step>("upload");
+  const [inputMode, setInputMode] = useState<"paste" | "upload">("upload");
   const [resumeText, setResumeText] = useState("");
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [parsed, setParsed] = useState<ParsedResume | null>(null);
   const [isParsing, setIsParsing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -86,17 +89,49 @@ export default function AISearchPage() {
   const [copied, setCopied] = useState(false);
   const [copiedCover, setCopiedCover] = useState(false);
 
-  async function handleParseResume() {
-    if (resumeText.trim().length < 20) {
-      toast.error("Please paste your resume text first");
+  const handleFileDrop = useCallback((file: File) => {
+    const allowed = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword", "text/plain"];
+    if (!allowed.includes(file.type)) {
+      toast.error("Only PDF, DOCX, DOC, and TXT files are supported");
       return;
     }
+    setUploadedFile(file);
+  }, []);
+
+  const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); };
+  const handleDragLeave = () => setIsDragging(false);
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) handleFileDrop(file);
+  };
+
+  async function handleUploadAndParse() {
+    if (!uploadedFile) { toast.error("Please select a file first"); return; }
+    setIsExtracting(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", uploadedFile);
+      const res = await fetch(`${API}/api/ai/upload-resume`, { method: "POST", body: formData });
+      const data = await res.json() as { text?: string; error?: string };
+      if (!res.ok || data.error) throw new Error(data.error ?? "Extraction failed");
+      setResumeText(data.text ?? "");
+      await parseResumeText(data.text ?? "");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to read file");
+    } finally {
+      setIsExtracting(false);
+    }
+  }
+
+  async function parseResumeText(text: string) {
     setIsParsing(true);
     try {
       const res = await fetch(`${API}/api/ai/parse-resume`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: resumeText }),
+        body: JSON.stringify({ text }),
       });
       const data = await res.json() as ParsedResume & { error?: string };
       if (data.error) throw new Error(data.error);
@@ -109,6 +144,14 @@ export default function AISearchPage() {
     } finally {
       setIsParsing(false);
     }
+  }
+
+  async function handleParseResume() {
+    if (resumeText.trim().length < 20) {
+      toast.error("Please paste your resume text first");
+      return;
+    }
+    await parseResumeText(resumeText);
   }
 
   async function handleSearchJobs() {
@@ -257,16 +300,109 @@ export default function AISearchPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Upload className="h-5 w-5 text-primary" />
-              Paste Your Resume
+              <Sparkles className="h-5 w-5 text-primary" />
+              Add Your Resume
             </CardTitle>
             <CardDescription>
-              Copy and paste your full resume text. AI will extract your skills, role, and experience automatically.
+              Upload your resume file or paste the text — AI will extract your skills, role, and experience.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Textarea
-              placeholder="Paste your full resume here...
+            {/* Mode toggle */}
+            <div className="flex rounded-lg border overflow-hidden w-fit">
+              <button
+                className={`px-4 py-2 text-sm font-medium flex items-center gap-2 transition-colors ${inputMode === "upload" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                onClick={() => setInputMode("upload")}
+              >
+                <Upload className="h-4 w-4" />
+                Upload File
+              </button>
+              <button
+                className={`px-4 py-2 text-sm font-medium flex items-center gap-2 transition-colors ${inputMode === "paste" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                onClick={() => setInputMode("paste")}
+              >
+                <FileText className="h-4 w-4" />
+                Paste Text
+              </button>
+            </div>
+
+            {inputMode === "upload" && (
+              <div className="space-y-3">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.docx,.doc,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileDrop(file);
+                  }}
+                />
+                <div
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  onClick={() => !uploadedFile && fileInputRef.current?.click()}
+                  className={`border-2 border-dashed rounded-xl p-10 text-center transition-all cursor-pointer ${
+                    isDragging
+                      ? "border-primary bg-primary/10"
+                      : uploadedFile
+                      ? "border-green-400 bg-green-50 dark:bg-green-950/20"
+                      : "border-muted-foreground/30 hover:border-primary hover:bg-primary/5"
+                  }`}
+                >
+                  {uploadedFile ? (
+                    <div className="space-y-2">
+                      <div className="w-12 h-12 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center mx-auto">
+                        <File className="h-6 w-6 text-green-600" />
+                      </div>
+                      <p className="font-semibold text-green-700 dark:text-green-400">{uploadedFile.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {(uploadedFile.size / 1024).toFixed(1)} KB · {uploadedFile.type.includes("pdf") ? "PDF" : uploadedFile.type.includes("word") ? "DOCX" : "TXT"}
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => { e.stopPropagation(); setUploadedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}
+                        className="text-xs"
+                      >
+                        Choose different file
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
+                        <Upload className="h-7 w-7 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-semibold text-base">Drop your resume here</p>
+                        <p className="text-sm text-muted-foreground mt-1">or click to browse files</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground">PDF, DOCX, DOC, TXT · Max 10MB</p>
+                    </div>
+                  )}
+                </div>
+
+                <Button
+                  onClick={handleUploadAndParse}
+                  disabled={!uploadedFile || isExtracting || isParsing}
+                  className="w-full gap-2"
+                >
+                  {isExtracting ? (
+                    <><RefreshCw className="h-4 w-4 animate-spin" /> Reading file...</>
+                  ) : isParsing ? (
+                    <><RefreshCw className="h-4 w-4 animate-spin" /> AI is analyzing your resume...</>
+                  ) : (
+                    <><Sparkles className="h-4 w-4" /> Upload & Analyze with AI</>
+                  )}
+                </Button>
+              </div>
+            )}
+
+            {inputMode === "paste" && (
+              <div className="space-y-3">
+                <Textarea
+                  placeholder="Paste your full resume here...
 
 Example:
 John Smith
@@ -281,32 +417,28 @@ Senior Software Engineer - Google (2021-Present)
 
 SKILLS
 React, TypeScript, Node.js, Python, AWS..."
-              className="min-h-[360px] font-mono text-sm"
-              value={resumeText}
-              onChange={(e) => setResumeText(e.target.value)}
-            />
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-muted-foreground">
-                {resumeText.length} characters · AI will parse this automatically
-              </p>
-              <Button
-                onClick={handleParseResume}
-                disabled={isParsing || resumeText.trim().length < 20}
-                className="gap-2"
-              >
-                {isParsing ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 animate-spin" />
-                    Analyzing Resume...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Parse with AI
-                  </>
-                )}
-              </Button>
-            </div>
+                  className="min-h-[320px] font-mono text-sm"
+                  value={resumeText}
+                  onChange={(e) => setResumeText(e.target.value)}
+                />
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground">
+                    {resumeText.length} characters
+                  </p>
+                  <Button
+                    onClick={handleParseResume}
+                    disabled={isParsing || resumeText.trim().length < 20}
+                    className="gap-2"
+                  >
+                    {isParsing ? (
+                      <><RefreshCw className="h-4 w-4 animate-spin" /> Analyzing Resume...</>
+                    ) : (
+                      <><Sparkles className="h-4 w-4" /> Parse with AI</>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

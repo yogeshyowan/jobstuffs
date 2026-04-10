@@ -5,6 +5,7 @@ import {
   Sparkles, UserSearch, Brain, MessageSquareText, Network,
   ArrowRight, Wand2, PenLine,
 } from "lucide-react";
+import { AboutCarousel } from "@/components/about-carousel";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
@@ -108,6 +109,9 @@ export default function Dashboard() {
           Your AI career command center — everything you need to find, apply for, and land your next role.
         </p>
       </div>
+
+      {/* ── About Carousel ────────────────────────────────────── */}
+      <AboutCarousel />
 
       {/* ── AI Tools Grid ─────────────────────────────────────── */}
       <div>

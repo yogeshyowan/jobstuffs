@@ -542,17 +542,40 @@ Education: ${JSON.stringify(resume.education ?? [])}
   }
 
   const systemPrompt = jobDescription
-    ? `You are an expert resume writer and career coach. Your task is to tailor a resume to perfectly match a specific job description.
+    ? `You are an expert resume writer and career coach. Tailor the given resume to match the job description.
 
 Rules:
 - Keep all real experience and facts — do NOT fabricate anything
-- Rewrite the summary to directly address the job requirements
-- Reorder and emphasize skills that match the job description
+- Rewrite the summary to directly address job requirements
+- Reorder and emphasize skills that match the JD
 - Adjust experience bullet points to highlight relevant achievements
-- Add relevant keywords from the job description naturally
-- Return the complete tailored resume in plain text format, properly structured
-- Make it ATS-friendly`
-    : `You are an expert resume writer. Improve this resume based on the user's instructions. Keep all facts accurate.`;
+- Add keywords from the JD naturally
+- Make it ATS-friendly
+
+Return ONLY valid JSON (no markdown, no code fences) in this exact shape:
+{
+  "tailoredResume": "full tailored resume as plain text, properly structured",
+  "proposedChanges": [
+    {
+      "id": 1,
+      "section": "section name (e.g. Professional Summary, Skills, Work Experience)",
+      "before": "exact original text snippet that was changed (keep short — 1–3 sentences or a bullet)",
+      "after": "the new replacement text",
+      "reason": "brief explanation of why this change helps"
+    }
+  ],
+  "changes": ["concise list of 4-6 overall changes made as strings"]
+}`
+    : `You are an expert resume writer. Improve this resume based on the instructions.
+
+Return ONLY valid JSON (no markdown) in this shape:
+{
+  "tailoredResume": "improved resume as plain text",
+  "proposedChanges": [
+    { "id": 1, "section": "section name", "before": "original snippet", "after": "new text", "reason": "why" }
+  ],
+  "changes": ["list of 3-5 changes made"]
+}`;
 
   const userMessage = jobDescription
     ? `Job Title: ${jobTitle ?? "Not specified"}
@@ -565,55 +588,47 @@ ${baseResume}
 
 ${prompt ? `Additional instructions: ${prompt}` : ""}
 
-Please tailor this resume to perfectly match the job description above.`
+Tailor this resume and return structured JSON with proposedChanges.`
     : `Resume:
 ${baseResume}
 
 Instructions: ${prompt}
 
-Please update the resume based on the instructions above.`;
+Improve this resume and return structured JSON with proposedChanges.`;
 
-  const completion = await openai.chat.completions.create({
-    model: "gpt-5.2",
-    max_completion_tokens: 4096,
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userMessage }
-    ]
-  });
+  let tailoredText = "";
+  let proposedChanges: Array<{ id: number; section: string; before: string; after: string; reason: string }> = [];
+  let changesList: string[] = [];
 
-  const tailoredText = completion.choices[0]?.message?.content ?? "";
-
-  const parsedCompletion = await openai.chat.completions.create({
-    model: "gpt-5.2",
-    max_completion_tokens: 2048,
-    messages: [
-      {
-        role: "system",
-        content: `Extract structured resume data from this resume text and return valid JSON only (no markdown):
-{
-  "summary": "string",
-  "skills": ["array", "of", "skills"],
-  "experience": [{"title": "string", "company": "string", "duration": "string", "description": "string"}],
-  "education": [{"degree": "string", "institution": "string", "year": "string or null"}],
-  "changes": ["list of 3-5 key changes made to tailor the resume"]
-}`
-      },
-      { role: "user", content: tailoredText }
-    ]
-  });
-
-  let structured: Record<string, unknown> = {};
   try {
-    structured = JSON.parse(parsedCompletion.choices[0]?.message?.content ?? "{}");
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      max_completion_tokens: 4096,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userMessage },
+      ],
+    });
+
+    const raw = JSON.parse(completion.choices[0]?.message?.content ?? "{}") as {
+      tailoredResume?: string;
+      proposedChanges?: typeof proposedChanges;
+      changes?: string[];
+    };
+    tailoredText = raw.tailoredResume ?? "";
+    proposedChanges = Array.isArray(raw.proposedChanges) ? raw.proposedChanges : [];
+    changesList = Array.isArray(raw.changes) ? raw.changes : [];
   } catch {
-    structured = {};
+    res.status(500).json({ error: "Failed to tailor resume. Please try again." });
+    return;
   }
 
   res.json({
     tailoredText,
-    structured,
-    changes: (structured.changes as string[]) ?? [],
+    originalText: baseResume,
+    proposedChanges,
+    changes: changesList,
   });
 });
 
@@ -864,6 +879,78 @@ Return ONLY valid JSON (no markdown fences):
   } catch (err) {
     console.error("generate-resume error:", err);
     res.status(500).json({ error: "Failed to generate resume content. Please try again." });
+  }
+});
+
+// ── Skill learning resources ────────────────────────────────────────────────
+router.post("/ai/skill-resources", async (req, res): Promise<void> => {
+  const { skills } = req.body as { skills?: string[] };
+  if (!skills || skills.length === 0) {
+    res.status(400).json({ error: "skills array is required" });
+    return;
+  }
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      max_completion_tokens: 4000,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: `You are a career learning advisor. For each skill provided, return 4 curated learning resources with real, accurate URLs.
+
+Return ONLY valid JSON in this shape:
+{
+  "resources": [
+    {
+      "skill": "skill name",
+      "items": [
+        {
+          "title": "resource title",
+          "url": "real URL to the resource",
+          "platform": "YouTube | Coursera | Udemy | freeCodeCamp | Official Docs | GitHub | LinkedIn Learning | W3Schools | MDN | Pluralsight",
+          "type": "video | course | documentation | tutorial | practice",
+          "free": true or false,
+          "difficulty": "Beginner | Intermediate | Advanced",
+          "duration": "e.g. 2 hours, 4 weeks, Self-paced"
+        }
+      ]
+    }
+  ]
+}
+
+Use REAL URLs that exist. Prioritise:
+1. Official documentation (always first if it exists)
+2. A free YouTube tutorial or freeCodeCamp resource
+3. A Coursera or Udemy course (can be paid)
+4. A GitHub repo, W3Schools, or MDN page for practice
+
+Examples of REAL URLs:
+- Python: https://docs.python.org/3/, https://www.youtube.com/watch?v=rfscVS0vtbw
+- AWS: https://aws.amazon.com/training/, https://www.coursera.org/learn/aws-fundamentals
+- React: https://react.dev/, https://www.youtube.com/watch?v=bMknfKXIFA8
+- Docker: https://docs.docker.com/get-started/, https://www.youtube.com/watch?v=3c-iBn73dDE
+- SQL: https://www.w3schools.com/sql/, https://www.coursera.org/learn/sql-for-data-science`
+        },
+        {
+          role: "user",
+          content: `Provide learning resources for these skills: ${skills.join(", ")}`
+        }
+      ]
+    });
+
+    const parsed = JSON.parse(completion.choices[0]?.message?.content ?? "{}") as {
+      resources?: Array<{
+        skill: string;
+        items: Array<{ title: string; url: string; platform: string; type: string; free: boolean; difficulty: string; duration: string }>;
+      }>;
+    };
+
+    res.json({ resources: parsed.resources ?? [] });
+  } catch (err) {
+    console.error("skill-resources error:", err);
+    res.status(500).json({ error: "Failed to get learning resources. Please try again." });
   }
 });
 

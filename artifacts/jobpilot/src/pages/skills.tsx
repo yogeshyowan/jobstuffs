@@ -9,8 +9,26 @@ import { Progress } from "@/components/ui/progress";
 import {
   Wand2, CheckCircle2, XCircle, AlertTriangle, ArrowRight,
   Copy, Check, Download, MessageSquareText, ChevronDown, ChevronUp,
-  Lightbulb, Star, Brain, Layers,
+  Lightbulb, Star, Brain, Layers, BookOpen, ExternalLink, Youtube,
+  GraduationCap, FileCode, PlayCircle,
 } from "lucide-react";
+
+const API = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+interface LearningResource {
+  title: string;
+  url: string;
+  platform: string;
+  type: string;
+  free: boolean;
+  difficulty: string;
+  duration: string;
+}
+
+interface SkillResources {
+  skill: string;
+  items: LearningResource[];
+}
 
 type FaqItem = {
   category: "Skill Gap" | "Strength" | "Behavioral" | "Situational";
@@ -36,6 +54,11 @@ export default function Skills() {
   const [copied, setCopied]                 = useState(false);
   const [copiedFaq, setCopiedFaq]           = useState(false);
 
+  const [skillResources, setSkillResources]   = useState<SkillResources[]>([]);
+  const [resourcesLoading, setResourcesLoading] = useState(false);
+  const [resourcesError, setResourcesError]   = useState("");
+  const [expandedSkill, setExpandedSkill]     = useState<string | null>(null);
+
   const { data: resumes } = useListResumes();
   const { data: jobs }    = useListJobs();
   const analyzeGaps       = useAnalyzeSkillGaps();
@@ -47,7 +70,30 @@ export default function Skills() {
     if (selectedResume && selectedJob) {
       setFaqs([]);
       setFaqError("");
+      setSkillResources([]);
+      setResourcesError("");
       analyzeGaps.mutate({ data: { resumeId: Number(selectedResume), jobId: Number(selectedJob) } });
+    }
+  }
+
+  async function handleGetResources() {
+    if (!analysis?.missingSkills?.length) return;
+    setResourcesLoading(true);
+    setResourcesError("");
+    try {
+      const res = await fetch(`${API}/api/ai/skill-resources`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skills: analysis.missingSkills }),
+      });
+      const data = await res.json() as { resources?: SkillResources[]; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Failed to get resources");
+      setSkillResources(data.resources ?? []);
+      setExpandedSkill(data.resources?.[0]?.skill ?? null);
+    } catch (e: unknown) {
+      setResourcesError(e instanceof Error ? e.message : "Unknown error");
+    } finally {
+      setResourcesLoading(false);
     }
   }
 
@@ -320,21 +366,109 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
           {analysis.missingSkills.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <XCircle className="h-5 w-5 text-red-500" />
-                  Missing Skills ({analysis.missingSkills.length})
-                </CardTitle>
-                <CardDescription>Skills you need to develop for this role</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {analysis.missingSkills.map((skill, i) => (
-                    <div key={i} className="flex items-center gap-3 p-3 rounded-md bg-red-50 dark:bg-red-950/20">
-                      <XCircle className="h-4 w-4 text-red-500 shrink-0" />
-                      <span className="font-medium text-sm">{skill}</span>
-                    </div>
-                  ))}
+                <div className="flex items-center justify-between flex-wrap gap-3">
+                  <div>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <XCircle className="h-5 w-5 text-red-500" />
+                      Missing Skills ({analysis.missingSkills.length})
+                    </CardTitle>
+                    <CardDescription>Skills you need to develop for this role</CardDescription>
+                  </div>
+                  {skillResources.length === 0 && (
+                    <Button onClick={handleGetResources} disabled={resourcesLoading} variant="outline" size="sm" className="gap-2">
+                      {resourcesLoading
+                        ? <><Wand2 className="h-3.5 w-3.5 animate-spin" />Finding resources…</>
+                        : <><BookOpen className="h-3.5 w-3.5" />Get Learning Resources</>
+                      }
+                    </Button>
+                  )}
+                  {skillResources.length > 0 && (
+                    <Button onClick={handleGetResources} disabled={resourcesLoading} variant="ghost" size="sm" className="gap-2 text-muted-foreground">
+                      <Wand2 className="h-3.5 w-3.5" />Refresh Resources
+                    </Button>
+                  )}
                 </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {resourcesError && <p className="text-sm text-red-500">{resourcesError}</p>}
+
+                {skillResources.length === 0 ? (
+                  <div className="space-y-2">
+                    {analysis.missingSkills.map((skill, i) => (
+                      <div key={i} className="flex items-center gap-3 p-3 rounded-md bg-red-50 dark:bg-red-950/20">
+                        <XCircle className="h-4 w-4 text-red-500 shrink-0" />
+                        <span className="font-medium text-sm">{skill}</span>
+                        {resourcesLoading && <span className="ml-auto text-xs text-muted-foreground animate-pulse">Loading…</span>}
+                      </div>
+                    ))}
+                    {!resourcesLoading && (
+                      <p className="text-xs text-muted-foreground pt-1 text-center">
+                        Click <strong>Get Learning Resources</strong> to get curated tutorials, courses, and docs for each missing skill.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {skillResources.map((sr) => {
+                      const isOpen = expandedSkill === sr.skill;
+                      return (
+                        <div key={sr.skill} className="border rounded-xl overflow-hidden">
+                          <button
+                            className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/40 transition-colors text-left"
+                            onClick={() => setExpandedSkill(isOpen ? null : sr.skill)}
+                          >
+                            <div className="flex items-center gap-3">
+                              <XCircle className="h-4 w-4 text-red-500 shrink-0" />
+                              <span className="font-semibold text-sm">{sr.skill}</span>
+                              <Badge variant="secondary" className="text-[10px]">{sr.items.length} resources</Badge>
+                            </div>
+                            {isOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+                          </button>
+
+                          {isOpen && (
+                            <div className="border-t bg-muted/10 px-4 py-3 space-y-2">
+                              {sr.items.map((item, i) => {
+                                const typeIcon =
+                                  item.type === "video" ? <Youtube className="h-3.5 w-3.5" /> :
+                                  item.type === "course" ? <GraduationCap className="h-3.5 w-3.5" /> :
+                                  item.type === "documentation" ? <FileCode className="h-3.5 w-3.5" /> :
+                                  item.type === "practice" ? <PlayCircle className="h-3.5 w-3.5" /> :
+                                  <BookOpen className="h-3.5 w-3.5" />;
+
+                                const difficultyColor =
+                                  item.difficulty === "Beginner" ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" :
+                                  item.difficulty === "Advanced" ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" :
+                                  "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400";
+
+                                return (
+                                  <a key={i} href={item.url} target="_blank" rel="noopener noreferrer"
+                                    className="flex items-start gap-3 p-3 rounded-lg bg-background border hover:border-primary/40 hover:bg-primary/5 transition-all group">
+                                    <div className="text-muted-foreground mt-0.5 group-hover:text-primary transition-colors shrink-0">
+                                      {typeIcon}
+                                    </div>
+                                    <div className="flex-1 min-w-0 space-y-1">
+                                      <div className="font-medium text-sm group-hover:text-primary transition-colors truncate">{item.title}</div>
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-[10px] text-muted-foreground">{item.platform}</span>
+                                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${difficultyColor}`}>{item.difficulty}</span>
+                                        {item.free
+                                          ? <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">Free</span>
+                                          : <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">Paid</span>
+                                        }
+                                        {item.duration && <span className="text-[10px] text-muted-foreground">{item.duration}</span>}
+                                      </div>
+                                    </div>
+                                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors shrink-0 mt-0.5" />
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

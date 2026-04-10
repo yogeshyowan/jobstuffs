@@ -5,63 +5,63 @@
         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
 
   <url>
-    <loc>https://jobstuffsai.replit.app/</loc>
+    <loc>https://jobstuffs.site/</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/ai-search</loc>
+    <loc>https://jobstuffs.site/ai-search</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/resume-adjust</loc>
+    <loc>https://jobstuffs.site/resume-adjust</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/jobs</loc>
+    <loc>https://jobstuffs.site/jobs</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/skills</loc>
+    <loc>https://jobstuffs.site/skills</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/interview-faq-ai</loc>
+    <loc>https://jobstuffs.site/interview-faq-ai</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/contacts</loc>
+    <loc>https://jobstuffs.site/contacts</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/applications</loc>
+    <loc>https://jobstuffs.site/applications</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
 
   <url>
-    <loc>https://jobstuffsai.replit.app/resumes</loc>
+    <loc>https://jobstuffs.site/resumes</loc>
     <lastmod>2026-04-10</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>

@@ -129,11 +129,21 @@ interface JSearchJob {
   employer_logo: string | null;
 }
 
+/** Remove purely-numeric tokens (ZIP / PIN codes) that break JSearch geocoding */
+function cleanLocationForSearch(raw: string): string {
+  return raw
+    .split(/[\s,]+/)
+    .filter(t => !/^\d+$/.test(t))   // drop tokens that are all digits
+    .join(", ")
+    .trim();
+}
+
 async function searchWithJSearch(query: string, location: string, limitNum: number, datePosted: "week" | "month") {
   const rapidApiKey = process.env.RAPIDAPI_KEY;
   if (!rapidApiKey) return null;
 
-  const searchQ = location ? `${query} in ${location}` : query;
+  const cleanLoc = cleanLocationForSearch(location);
+  const searchQ = cleanLoc ? `${query} in ${cleanLoc}` : query;
   const url = new URL("https://jsearch.p.rapidapi.com/search");
   url.searchParams.set("query", searchQ);
   url.searchParams.set("date_posted", datePosted);

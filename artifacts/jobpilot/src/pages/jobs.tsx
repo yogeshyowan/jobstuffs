@@ -509,6 +509,28 @@ export default function Jobs() {
         </div>
       )}
 
+      {/* Loading state */}
+      {isAnalysing && (
+        <Card className="border-primary/20">
+          <CardContent className="py-14 text-center space-y-4">
+            <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
+              <Sparkles className="h-7 w-7 text-primary animate-pulse" />
+            </div>
+            <div>
+              <p className="font-semibold">Analysing Job Description…</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                AI is extracting role requirements, skills, and generating candidate search queries.
+              </p>
+            </div>
+            <div className="flex justify-center gap-1.5 pt-1">
+              {["Extracting skills", "Building Boolean query", "Generating search links"].map((s, i) => (
+                <span key={i} className="text-xs bg-muted px-2 py-1 rounded-full text-muted-foreground">{s}</span>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Empty prompt */}
       {!result && !isAnalysing && (
         <Card className="border-dashed">

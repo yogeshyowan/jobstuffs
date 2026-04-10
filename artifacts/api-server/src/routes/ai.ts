@@ -447,6 +447,7 @@ router.post("/ai/candidate-search", async (req, res): Promise<void> => {
     const aiResp = await openai.chat.completions.create({
       model: "gpt-4.1",
       max_completion_tokens: 2048,
+      response_format: { type: "json_object" },
       messages: [{
         role: "system",
         content: "You are a senior technical recruiter. Return ONLY valid JSON with no markdown fences or extra text."

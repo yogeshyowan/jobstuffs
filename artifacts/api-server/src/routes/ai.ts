@@ -197,8 +197,9 @@ router.post("/ai/search-jobs", async (req, res): Promise<void> => {
 
   let searchQueries: string[] = [query.trim() || "software engineer"];
   let locationAliasWords: string[] = [...new Set(seedAliasWords)];
+  let resumeKeywords: string[] = []; // extracted skill tokens for programmatic matching
 
-  // ─── Step 1: AI analyses full resume → search queries + location aliases ───
+  // ─── Step 1: AI analyses full resume → search queries + location aliases + skills ───
   try {
     const aiQueryResp = await openrouter.chat.completions.create({
       model: FREE_MODEL,
@@ -210,8 +211,9 @@ router.post("/ai/search-jobs", async (req, res): Promise<void> => {
         role: "user",
         content: `Analyse this resume deeply and return a JSON object with exactly these fields:
 
-1. "searchQueries": Array of 3 different JSearch query strings (4-6 words each) that will surface jobs matching this person's SKILLS, DOMAIN, and EXPERIENCE LEVEL. Do NOT just use job title — base queries on their strongest skills and tech stack. Cover different angles (e.g. primary skill set, domain, seniority).
-2. "locationAliasWords": Array of INDIVIDUAL WORDS (not phrases) for every possible way this location might appear in a job listing — include: city name(s), alternate spellings, abbreviations, metro area, district, state, country, country code, and any nearby city names. Each element must be a SINGLE word (no spaces, no commas).
+1. "searchQueries": Array of 3 different JSearch query strings (4-6 words each) that surface jobs matching this person's SKILLS, DOMAIN, and EXPERIENCE LEVEL. Do NOT just use job title — base queries on their strongest skills and tech stack. Cover different angles.
+2. "locationAliasWords": Array of INDIVIDUAL WORDS (not phrases) for every way this location might appear in a job listing — city name(s), alternate spellings, abbreviations, metro area, district, state, country, country code. Each element must be a SINGLE word.
+3. "resumeKeywords": Array of 20-30 specific, lowercase skill/technology/domain keywords extracted from the resume. Include: programming languages, frameworks, tools, methodologies, domain terms, job function keywords. These will be used to programmatically match against job descriptions. Be specific — NOT generic words like "software" or "management".
 
 Full resume:
 ${resumeText ? resumeText.slice(0, 3500) : "Not provided"}
@@ -220,7 +222,7 @@ Preferred role hint (optional): ${query || "None"}
 Location input: ${location}
 
 Return ONLY this JSON (no extra text, no markdown):
-{"searchQueries":["...","...","..."],"locationAliasWords":["word1","word2","word3"]}`
+{"searchQueries":["...","...","..."],"locationAliasWords":["word1","word2"],"resumeKeywords":["python","react","aws","qa","selenium"]}`
       }]
     });
 
@@ -231,16 +233,19 @@ Return ONLY this JSON (no extra text, no markdown):
       const parsed = JSON.parse(raw.slice(start, end + 1)) as {
         searchQueries?: string[];
         locationAliasWords?: string[];
+        resumeKeywords?: string[];
       };
       if (Array.isArray(parsed.searchQueries) && parsed.searchQueries.length > 0) {
         searchQueries = parsed.searchQueries.filter(q => q.trim());
       }
       if (Array.isArray(parsed.locationAliasWords) && parsed.locationAliasWords.length > 0) {
-        // Merge AI aliases with seed words; keep unique single-word tokens only
         const aiWords = parsed.locationAliasWords
           .flatMap(w => w.toLowerCase().split(/[\s,]+/))
           .filter(w => w.length >= 3);
         locationAliasWords = [...new Set([...seedAliasWords, ...aiWords])];
+      }
+      if (Array.isArray(parsed.resumeKeywords) && parsed.resumeKeywords.length > 0) {
+        resumeKeywords = parsed.resumeKeywords.map(k => k.toLowerCase().trim()).filter(k => k.length > 1);
       }
     }
   } catch { /* use fallbacks */ }
@@ -309,16 +314,33 @@ Return ONLY this JSON (no extra text, no markdown):
     return;
   }
 
-  // ─── Step 3: AI scores every job against the FULL resume ──────────────────
-  let jobs: JobResult[] = rawJobs;
+  // ─── Step 3a: Programmatic keyword overlap (objective, inflation-proof) ───
+  type ScoredJob = JobResult & { kwHits: string[]; kwScore: number };
+
+  const computeKwScore = (job: JobResult): ScoredJob => {
+    if (resumeKeywords.length === 0) return { ...job, kwHits: [], kwScore: 0 };
+    const haystack = `${job.title} ${job.description}`.toLowerCase();
+    const hits = resumeKeywords.filter(kw => haystack.includes(kw));
+    const kwScore = Math.round((hits.length / resumeKeywords.length) * 100);
+    return { ...job, kwHits: hits, kwScore };
+  };
+
+  const kwScored = rawJobs.map(computeKwScore)
+    .sort((a, b) => b.kwScore - a.kwScore);
+
+  // ─── Step 3b: AI scores every job — anchored by programmatic evidence ──────
+  let jobs: JobResult[] = kwScored;
 
   if (rawJobs.length > 0 && resumeText.trim().length > 50) {
     try {
-      const jobList = rawJobs.map(j => ({
+      const jobList = kwScored.map(j => ({
         id: j.id,
         title: j.title,
         company: j.company,
-        description: j.description.slice(0, 400),
+        description: j.description.slice(0, 600),
+        // Tell the AI exactly which resume keywords already matched this job
+        keywordsFound: j.kwHits,
+        keywordOverlapPct: j.kwScore,
       }));
 
       const scoreResp = await openrouter.chat.completions.create({
@@ -326,29 +348,35 @@ Return ONLY this JSON (no extra text, no markdown):
         max_tokens: 8192,
         messages: [{
           role: "system",
-          content: "You are a strict career advisor. Return ONLY valid JSON with no markdown fences or extra text."
+          content: "You are an extremely strict ATS (Applicant Tracking System) judge. Your job is to REJECT poor matches, not approve them. Return ONLY valid JSON — no markdown, no extra text."
         }, {
           role: "user",
-          content: `Score how well each job matches this candidate's resume. Base your score STRICTLY on:
-- Skills overlap (programming languages, frameworks, tools mentioned in resume vs job)
-- Domain/industry alignment
-- Experience level fit (years of experience, seniority)
-- NOT on job title alone
+          content: `You will score each job against this candidate's resume. You must be STRICT and ACCURATE.
 
-Score 0-100 where:
-- 80-100: Excellent match (≥80% of key resume skills align)
-- 65-79: Good match (60-79% alignment)
-- 40-64: Partial match
-- 0-39: Poor match
+CANDIDATE'S RESUME KEYWORDS (extracted): ${resumeKeywords.join(", ")}
 
-Full resume (use ALL of it for scoring):
-${resumeText.slice(0, 3500)}
+FULL RESUME:
+${resumeText.slice(0, 3000)}
 
-Jobs to score:
+SCORING RULES (follow exactly):
+- Start from the programmatic keywordOverlapPct provided for each job as your base signal.
+- Score 85-100: Job requires ≥5 of the candidate's exact skills AND the domain/function matches perfectly.
+- Score 70-84: Job requires 3-4 of the candidate's skills AND domain is closely related.
+- Score 50-69: Job requires 1-2 of the candidate's skills OR domain partially overlaps.
+- Score 20-49: Job has little to do with the candidate's background — different domain or skill set.
+- Score 0-19: Completely unrelated job — different industry, function, and skills.
+
+CRITICAL RULES:
+1. If keywordsFound is empty or keywordOverlapPct < 15, score MUST be below 50.
+2. Do NOT score a job high just because the job title sounds senior — check actual skill alignment.
+3. If the job requires skills NOT in the resume, penalise heavily.
+4. Your scores must spread across the 0-100 range — do NOT cluster everything between 60-80.
+
+JOBS TO SCORE:
 ${JSON.stringify(jobList, null, 2)}
 
 Return ONLY a JSON array:
-[{"id":"...","score":85,"reason":"Concise 1-sentence reason referencing specific skills from the resume"}]`
+[{"id":"...","score":72,"reason":"Matches X, Y from resume; lacks Z"}]`
         }]
       });
 
@@ -358,18 +386,31 @@ Return ONLY a JSON array:
       if (start !== -1 && end !== -1) {
         const scores = JSON.parse(raw.slice(start, end + 1)) as { id: string; score: number; reason: string }[];
         const scoreMap = new Map(scores.map(s => [s.id, s]));
-        const scored = rawJobs.map(j => ({
-          ...j,
-          matchScore: scoreMap.get(j.id)?.score ?? 50,
-          matchReason: scoreMap.get(j.id)?.reason ?? "",
-        }));
 
-        // Sort by score desc, surface at least 10 jobs (lower threshold if needed)
+        const scored = kwScored.map(j => {
+          const aiScore = scoreMap.get(j.id)?.score ?? j.kwScore;
+          // Blend: 60% AI score + 40% programmatic kw score — prevents pure AI inflation
+          const blended = Math.round(aiScore * 0.6 + j.kwScore * 0.4);
+          return {
+            ...j,
+            matchScore: blended,
+            matchReason: scoreMap.get(j.id)?.reason ?? "",
+          };
+        });
+
         const sorted = scored.sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
-        const highMatch = sorted.filter(j => (j.matchScore ?? 0) >= 65);
-        jobs = (highMatch.length >= 5 ? highMatch : sorted).slice(0, limitNum);
+        // Show jobs scoring ≥ 55; if fewer than 5, show top 5 regardless
+        const goodMatch = sorted.filter(j => (j.matchScore ?? 0) >= 55);
+        jobs = (goodMatch.length >= 5 ? goodMatch : sorted.slice(0, 5)).slice(0, limitNum);
       }
-    } catch { /* return unscored jobs */ }
+    } catch {
+      // Fallback: use programmatic scores only
+      jobs = kwScored.slice(0, limitNum).map(j => ({
+        ...j,
+        matchScore: j.kwScore,
+        matchReason: j.kwHits.length > 0 ? `Matched: ${j.kwHits.slice(0, 5).join(", ")}` : "No keyword overlap found",
+      }));
+    }
   }
 
   res.json({

@@ -1,0 +1,21 @@
+{
+  "name": "JobstuffsAI",
+  "short_name": "JobstuffsAI",
+  "description": "AI-powered career command center — find jobs, tailor resumes, close skill gaps, and ace interviews.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3b82f6",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "business", "education"],
+  "lang": "en",
+  "dir": "ltr"
+}

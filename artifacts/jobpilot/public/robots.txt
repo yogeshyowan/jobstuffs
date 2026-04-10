@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+
+# Sitemap
+Sitemap: https://jobstuffsai.replit.app/sitemap.xml
+
+# Crawl-delay for polite bots
+Crawl-delay: 10

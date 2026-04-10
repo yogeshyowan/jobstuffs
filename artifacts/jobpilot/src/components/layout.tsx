@@ -11,6 +11,7 @@ import {
   Sparkles,
   Menu,
   Brain,
+  PenLine,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: "/jobs",             label: "FindCandidatesAI",  icon: UserSearch,        highlight: true },
   { href: "/skills",           label: "FindSkillGapsAI",   icon: Brain,             highlight: true },
   { href: "/resume-adjust",    label: "ResumeAdjustAI",    icon: Wand2,             highlight: true },
+  { href: "/resume-builder",   label: "ResumeBuilderAI",   icon: PenLine,           highlight: true },
   { href: "/interview-faq-ai", label: "InterviewFAQAI",    icon: MessageSquareText, highlight: true },
   { href: "/contacts",         label: "AI Network Search", icon: Network,           highlight: true },
   { href: "/applications",     label: "Applications",      icon: KanbanSquare },

@@ -788,4 +788,83 @@ Generate the interview FAQ now.`
   res.json({ faqs });
 });
 
+router.post("/ai/generate-resume", async (req, res): Promise<void> => {
+  const { personalInfo, experiences, education, skills, certifications, projects, options } = req.body as {
+    personalInfo: { name: string; title?: string };
+    experiences: Array<{ title: string; company: string; startDate: string; endDate: string; current: boolean; location: string; description: string }>;
+    education: Array<{ institution: string; degree: string; field: string; startDate: string; endDate: string; gpa: string }>;
+    skills: string[];
+    certifications: Array<{ name: string; issuer: string; date: string }>;
+    projects: Array<{ name: string; description: string; tech: string; url: string }>;
+    options: { descriptionType: string; emphasisKeywords: string[] };
+  };
+
+  if (!personalInfo?.name) {
+    res.status(400).json({ error: "Name is required" });
+    return;
+  }
+
+  const descGuide: Record<string, string> = {
+    concise:     "2–3 concise, punchy bullet points (1 line each)",
+    detailed:    "4–5 comprehensive bullet points (2 lines each)",
+    achievement: "3–4 achievement-focused bullet points with quantified metrics (%, $, time saved) wherever plausible",
+  };
+  const style = descGuide[options?.descriptionType ?? "concise"] ?? descGuide.concise;
+  const keywords = options?.emphasisKeywords?.length ? `Naturally weave these keywords in where relevant: ${options.emphasisKeywords.join(", ")}.` : "";
+
+  const expBlock = experiences?.length
+    ? experiences.map((e, i) => `[${i}] ${e.title} at ${e.company} (${e.startDate} – ${e.current ? "Present" : e.endDate})\nLocation: ${e.location || "N/A"}\nNotes: ${e.description || "No notes provided"}`).join("\n\n")
+    : "None";
+
+  const prompt = `You are an elite resume writer. Create polished resume content for this candidate.
+
+CANDIDATE: ${personalInfo.name}
+TITLE: ${personalInfo.title || "Professional"}
+
+WORK EXPERIENCE:
+${expBlock}
+
+EDUCATION: ${education?.map(e => `${e.degree} in ${e.field} at ${e.institution}`).join("; ") || "None"}
+SKILLS: ${skills?.join(", ") || "Not provided"}
+CERTIFICATIONS: ${certifications?.map(c => c.name).join(", ") || "None"}
+PROJECTS: ${projects?.map(p => `${p.name}: ${p.description}`).join("; ") || "None"}
+
+INSTRUCTIONS:
+1. Write a compelling 3–4 sentence professional summary. Start with the candidate's role, highlight 2–3 core strengths, end with their value proposition.
+2. For each work experience entry (referenced by its [index]), generate ${style}. Use strong action verbs (Led, Built, Delivered, Increased, Reduced, Launched, etc.). Be specific and concrete.
+3. ${keywords}
+
+Return ONLY valid JSON (no markdown fences):
+{
+  "summary": "professional summary paragraph",
+  "enhancedExperiences": [
+    { "id": "experience_index_0", "bullets": ["bullet 1", "bullet 2"] },
+    { "id": "experience_index_1", "bullets": ["bullet 1", "bullet 2"] }
+  ]
+}`;
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      max_completion_tokens: 3000,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: "You are an expert resume writer. Return only valid JSON as instructed." },
+        { role: "user", content: prompt },
+      ],
+    });
+
+    const raw = completion.choices[0]?.message?.content ?? "{}";
+    const parsed = JSON.parse(raw) as { summary?: string; enhancedExperiences?: Array<{ id: string; bullets: string[] }> };
+
+    res.json({
+      summary: parsed.summary ?? "",
+      enhancedExperiences: Array.isArray(parsed.enhancedExperiences) ? parsed.enhancedExperiences : [],
+    });
+  } catch (err) {
+    console.error("generate-resume error:", err);
+    res.status(500).json({ error: "Failed to generate resume content. Please try again." });
+  }
+});
+
 export default router;

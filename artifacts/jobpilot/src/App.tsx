@@ -17,6 +17,7 @@ import Skills from "@/pages/skills";
 import AISearch from "@/pages/ai-search";
 import ResumeAdjust from "@/pages/resume-adjust";
 import InterviewFaqAI from "@/pages/interview-faq-ai";
+import ResumeBuilder from "@/pages/resume-builder";
 
 const queryClient = new QueryClient();
 
@@ -34,6 +35,7 @@ function Router() {
         <Route path="/skills" component={Skills} />
         <Route path="/resume-adjust" component={ResumeAdjust} />
         <Route path="/interview-faq-ai" component={InterviewFaqAI} />
+        <Route path="/resume-builder" component={ResumeBuilder} />
         <Route component={NotFound} />
       </Switch>
     </Layout>

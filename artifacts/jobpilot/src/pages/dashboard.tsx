@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import {
   Briefcase, KanbanSquare, FileText, Calendar, Activity,
   Sparkles, UserSearch, Brain, MessageSquareText, Network,
-  ArrowRight, Wand2,
+  ArrowRight, Wand2, PenLine,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,6 +49,16 @@ const AI_TOOLS = [
     bgLight: "bg-emerald-50 dark:bg-emerald-950/30",
     iconColor: "text-emerald-600 dark:text-emerald-400",
     badgeColor: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300",
+  },
+  {
+    href: "/resume-builder",
+    label: "ResumeBuilderAI",
+    description: "Fill in your details → AI writes your summary & polishes every bullet point → choose from 5 templates, 7 colours & 3 spacing styles → download as PDF or Word",
+    icon: PenLine,
+    gradient: "from-indigo-500 to-blue-600",
+    bgLight: "bg-indigo-50 dark:bg-indigo-950/30",
+    iconColor: "text-indigo-600 dark:text-indigo-400",
+    badgeColor: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300",
   },
   {
     href: "/interview-faq-ai",

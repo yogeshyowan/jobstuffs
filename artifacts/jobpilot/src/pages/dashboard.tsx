@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import {
   Briefcase, KanbanSquare, FileText, Calendar, Activity,
   Sparkles, UserSearch, Brain, MessageSquareText, Network,
-  ArrowRight,
+  ArrowRight, Wand2,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +12,7 @@ import { Link } from "wouter";
 const AI_TOOLS = [
   {
     href: "/ai-search",
-    label: "AI Resume Adjust",
+    label: "FindJobsAI",
     description: "Upload your resume → AI finds matching jobs → tailor your resume & cover letter for each role",
     icon: Sparkles,
     gradient: "from-blue-500 to-indigo-600",
@@ -22,7 +22,7 @@ const AI_TOOLS = [
   },
   {
     href: "/jobs",
-    label: "AI Candidate Search",
+    label: "FindCandidatesAI",
     description: "Paste or upload a JD → AI extracts role requirements → instant search across LinkedIn, Naukri, GitHub",
     icon: UserSearch,
     gradient: "from-violet-500 to-purple-600",
@@ -32,7 +32,7 @@ const AI_TOOLS = [
   },
   {
     href: "/skills",
-    label: "AI Skill Gaps",
+    label: "FindSkillGapsAI",
     description: "Compare your resume against any job → get a gap report with missing skills and upskill recommendations",
     icon: Brain,
     gradient: "from-amber-500 to-orange-600",
@@ -41,24 +41,34 @@ const AI_TOOLS = [
     badgeColor: "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300",
   },
   {
-    href: "/interviews",
-    label: "AI Interview FAQ",
-    description: "Generate a personalised set of interview Q&As from your skill gaps — with model answers and coaching tips",
-    icon: MessageSquareText,
+    href: "/resume-adjust",
+    label: "ResumeAdjustAI",
+    description: "Upload your resume + a job description → AI rewrites and tailors your resume to the role → download as PDF or Word",
+    icon: Wand2,
     gradient: "from-emerald-500 to-green-600",
     bgLight: "bg-emerald-50 dark:bg-emerald-950/30",
     iconColor: "text-emerald-600 dark:text-emerald-400",
     badgeColor: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300",
   },
   {
-    href: "/contacts",
-    label: "AI Network Search",
-    description: "Build and manage your recruiter & hiring manager network — track outreach, warm leads, and referrals",
-    icon: Network,
+    href: "/interview-faq-ai",
+    label: "InterviewFAQAI",
+    description: "Upload your resume + JD → AI identifies skill gaps and generates personalised interview Q&As with model answers",
+    icon: MessageSquareText,
     gradient: "from-teal-500 to-cyan-600",
     bgLight: "bg-teal-50 dark:bg-teal-950/30",
     iconColor: "text-teal-600 dark:text-teal-400",
     badgeColor: "bg-teal-100 text-teal-700 dark:bg-teal-900/50 dark:text-teal-300",
+  },
+  {
+    href: "/contacts",
+    label: "AI Network Search",
+    description: "Build and manage your recruiter & hiring manager network — track outreach, warm leads, and referrals",
+    icon: Network,
+    gradient: "from-pink-500 to-rose-600",
+    bgLight: "bg-pink-50 dark:bg-pink-950/30",
+    iconColor: "text-pink-600 dark:text-pink-400",
+    badgeColor: "bg-pink-100 text-pink-700 dark:bg-pink-900/50 dark:text-pink-300",
   },
   {
     href: "/applications",

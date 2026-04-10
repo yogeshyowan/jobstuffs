@@ -17,14 +17,15 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV_ITEMS = [
-  { href: "/",             label: "Home",                icon: LayoutDashboard },
-  { href: "/ai-search",   label: "AI Resume Adjust",    icon: Sparkles,          highlight: true },
-  { href: "/jobs",        label: "AI Candidate Search", icon: UserSearch,         highlight: true },
-  { href: "/skills",      label: "AI Skill Gaps",       icon: Brain,              highlight: true },
-  { href: "/interviews",  label: "AI Interview FAQ",    icon: MessageSquareText,  highlight: true },
-  { href: "/contacts",    label: "AI Network Search",   icon: Network,            highlight: true },
-  { href: "/applications",label: "Applications",        icon: KanbanSquare },
-  { href: "/resumes",     label: "Resumes",             icon: FileText },
+  { href: "/",                 label: "Home",              icon: LayoutDashboard },
+  { href: "/ai-search",        label: "FindJobsAI",        icon: Sparkles,         highlight: true },
+  { href: "/jobs",             label: "FindCandidatesAI",  icon: UserSearch,        highlight: true },
+  { href: "/skills",           label: "FindSkillGapsAI",   icon: Brain,             highlight: true },
+  { href: "/resume-adjust",    label: "ResumeAdjustAI",    icon: Wand2,             highlight: true },
+  { href: "/interview-faq-ai", label: "InterviewFAQAI",    icon: MessageSquareText, highlight: true },
+  { href: "/contacts",         label: "AI Network Search", icon: Network,           highlight: true },
+  { href: "/applications",     label: "Applications",      icon: KanbanSquare },
+  { href: "/resumes",          label: "Resumes",           icon: FileText },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {

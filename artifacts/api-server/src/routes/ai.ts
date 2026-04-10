@@ -664,6 +664,55 @@ Write a tailored cover letter.`
 });
 
 // ── Interview FAQ generator ─────────────────────────────────────────────────
+router.post("/ai/analyze-skill-gaps-raw", async (req, res): Promise<void> => {
+  const { resumeText, jdText } = req.body as { resumeText?: string; jdText?: string };
+
+  if (!resumeText || !jdText) {
+    res.status(400).json({ error: "Both resumeText and jdText are required" });
+    return;
+  }
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      max_completion_tokens: 2048,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: `You are an expert career coach. Analyse a candidate's resume against a job description and return a skill gap analysis.
+
+Return ONLY valid JSON in this exact shape:
+{
+  "jobTitle": "extracted job title from the JD",
+  "company": "extracted company name from JD, or empty string if not found",
+  "matchScore": <number 0-100 representing how well the resume matches the JD>,
+  "currentSkills": ["skills the candidate has that are relevant to the JD"],
+  "missingSkills": ["skills required by the JD but not found in the resume"],
+  "requiredSkills": ["all skills explicitly required by the JD"],
+  "recommendations": ["3-5 specific actionable recommendations for the candidate to close skill gaps"]
+}
+
+Rules:
+- matchScore should reflect true overlap; be honest and not overly generous
+- currentSkills: only include skills that appear in both the resume and JD
+- missingSkills: key gaps that would affect the candidate's application
+- recommendations: concrete, specific steps (e.g. "Complete AWS Solutions Architect Associate certification" not "Learn AWS")`
+        },
+        {
+          role: "user",
+          content: `RESUME:\n${resumeText.slice(0, 4000)}\n\nJOB DESCRIPTION:\n${jdText.slice(0, 4000)}`
+        }
+      ]
+    });
+
+    const parsed = JSON.parse(completion.choices[0]?.message?.content ?? "{}");
+    res.json(parsed);
+  } catch (e) {
+    res.status(500).json({ error: "Failed to analyse skill gaps" });
+  }
+});
+
 router.post("/ai/interview-faq", async (req, res): Promise<void> => {
   const {
     missingSkills = [],

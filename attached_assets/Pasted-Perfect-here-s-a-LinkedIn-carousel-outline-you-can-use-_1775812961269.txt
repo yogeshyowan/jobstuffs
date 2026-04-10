@@ -1,0 +1,46 @@
+Perfect — here’s a LinkedIn carousel outline you can use to pitch JobStuffs AI. Each slide has a suggested caption and a visual style (based on the images I pulled for you). This way, you can post it as a professional deck that grabs attention.
+
+📊 LinkedIn Carousel Pitch Outline
+Slide 1 – Hook
+Caption:
+🚀 “Stop rewriting resumes manually. Meet JobStuffs AI – your end-to-end job intelligence platform.”
+Visual: Use [iTurn0image1] (AI resume tailoring illustration) with bold text overlay: “Tailor. Apply. Succeed.”
+
+Slide 2 – Resume Tailoring
+Caption:
+✅ Automatically adapts your resume to each job posting on LinkedIn, Indeed & more.
+Visual: [iTurn0image2] (resume tailoring screenshot) showing AI adjusting resumes.
+
+Slide 3 – Skill Gap Analysis
+Caption:
+🔍 Identify missing skills, get actionable solutions, and close the gap before applying.
+Visual: [iTurn0image4] (skill gap dashboard) with overlay text: “Know your gaps. Fix them fast.”
+
+Slide 4 – Recruiter Tools
+Caption:
+👥 Recruiters: Upload a JD, run Boolean search, and instantly match candidates.
+Visual: [iTurn0image10] (Boolean search infographic) with recruiter-focused branding.
+
+Slide 5 – Interview Prep
+Caption:
+🎤 Generate FAQs, track interviews, and prepare smarter with AI-powered insights.
+Visual: [iTurn0image7] (interview FAQ generator) or [iTurn0image13] (interview dashboard).
+
+Slide 6 – Networking Tracker
+Caption:
+🌐 Stay on top of connections, outreach, and opportunities with our network tracker.
+Visual: [iTurn0image17] (network visualization) with overlay text: “Your career network, organized.”
+
+Slide 7 – Call to Action
+Caption:
+✨ Whether you’re a job seeker or recruiter, JobStuffs AI makes hiring smarter, faster, and more effective.
+👉 Ready to transform your job search or hiring workflow? Let’s connect!
+Visual: Bold logo + tagline with clean background.
+
+🔑 Posting Strategy
+- Upload as a carousel PDF on LinkedIn (each slide = one page).
+- Add hashtags: #AI #JobSearch #Recruitment #CareerGrowth #FutureOfWork.
+- Tag HR leaders, recruiters, and career coaches to spark engagement.
+- End with a comment CTA: “What’s your biggest challenge in job search or hiring today?”
+
+Would you like me to also draft the exact text overlay for each slide (short punchlines, 3–5 words max) so your designer can drop them directly onto the visuals? That way, you’ll have a ready-to-go LinkedIn carousel asset.

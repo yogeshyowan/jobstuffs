@@ -662,4 +662,80 @@ Write a tailored cover letter.`
   res.json({ coverLetter: completion.choices[0]?.message?.content ?? "" });
 });
 
+// ── Interview FAQ generator ─────────────────────────────────────────────────
+router.post("/ai/interview-faq", async (req, res): Promise<void> => {
+  const {
+    missingSkills = [],
+    currentSkills = [],
+    requiredSkills = [],
+    recommendations = [],
+    jobTitle = "the role",
+    company = "",
+  } = req.body as {
+    missingSkills?: string[];
+    currentSkills?: string[];
+    requiredSkills?: string[];
+    recommendations?: string[];
+    jobTitle?: string;
+    company?: string;
+  };
+
+  const jobLabel = company ? `${jobTitle} at ${company}` : jobTitle;
+
+  const completion = await openai.chat.completions.create({
+    model: "gpt-4.1",
+    max_completion_tokens: 2000,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content: `You are an expert interview coach. Generate a set of realistic interview Q&As tailored to a candidate's specific skill gaps for a job role.
+
+Return ONLY valid JSON in this exact shape:
+{
+  "faqs": [
+    {
+      "category": "Skill Gap" | "Strength" | "Behavioral" | "Situational",
+      "question": "...",
+      "suggestedAnswer": "...",
+      "tip": "..."
+    }
+  ]
+}
+
+Rules:
+- Generate 10-14 questions total
+- At least 4 must target specific MISSING skills (category "Skill Gap") — ask how they'd close the gap or handle tasks requiring that skill
+- At least 3 must highlight their CURRENT strong skills (category "Strength")
+- 2-3 behavioral questions (STAR format) about real situations from their experience
+- 1-2 situational questions relevant to the role
+- suggestedAnswer: 3-6 sentence model answer — honest, confident, specific; for gap questions, acknowledge the gap but pivot to learning plan
+- tip: one short coaching tip for this question (max 20 words)
+- Do NOT include generic questions like "Tell me about yourself" unless rephrased to be highly specific to the role`
+      },
+      {
+        role: "user",
+        content: `Role: ${jobLabel}
+
+Missing skills (gaps to address): ${missingSkills.join(", ") || "none identified"}
+Current skills (strengths to highlight): ${currentSkills.slice(0, 20).join(", ") || "various"}
+Required skills for role: ${requiredSkills.slice(0, 15).join(", ") || "various"}
+Recommendations: ${recommendations.join("; ") || "none"}
+
+Generate the interview FAQ now.`
+      }
+    ]
+  });
+
+  let faqs: unknown[] = [];
+  try {
+    const parsed = JSON.parse(completion.choices[0]?.message?.content ?? "{}");
+    faqs = Array.isArray(parsed.faqs) ? parsed.faqs : [];
+  } catch {
+    faqs = [];
+  }
+
+  res.json({ faqs });
+});
+
 export default router;

@@ -83,7 +83,7 @@ export default function Dashboard() {
 
       {/* ── Hero ──────────────────────────────────────────────── */}
       <div className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Welcome to JobPilot</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Welcome to JobstuffsAI</h1>
         <p className="text-muted-foreground text-base">
           Your AI career command center — everything you need to find, apply for, and land your next role.
         </p>

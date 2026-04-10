@@ -1,8 +1,8 @@
-# JobPilot - AI Career Command Center
+# JobstuffsAI - AI Career Command Center
 
 ## Overview
 
-JobPilot is an all-in-one job search management platform that combines resume building, job tracking, application management, recruiter networking, interview prep, and skill gap analysis into a single unified dashboard.
+JobstuffsAI is an all-in-one job search management platform that combines resume building, job tracking, application management, recruiter networking, interview prep, and skill gap analysis into a single unified dashboard.
 
 ## Stack
 

@@ -2,7 +2,7 @@ import { useState, useRef, useCallback } from "react";
 import {
   Sparkles, Upload, Search, ChevronRight, ExternalLink, Briefcase,
   MapPin, Clock, CheckCircle2, AlertCircle, Wand2, RefreshCw,
-  FileText, Building2, ArrowLeft, Copy, Check, File
+  FileText, Building2, ArrowLeft, Copy, Check, File, Download
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";

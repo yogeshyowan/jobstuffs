@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import {
   UserSearch, Sparkles, Copy, Check, ExternalLink,
   Briefcase, Clock, Star, BookOpen, MapPin, ChevronRight,
-  Github, Linkedin,
+  Github, Linkedin, Upload, File, RefreshCw, FileText,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -38,7 +38,6 @@ const PLATFORMS = [
     label: "LinkedIn People Search",
     shortLabel: "LinkedIn",
     color: "#0077B5",
-    hoverColor: "#006097",
     icon: Linkedin,
     description: "Search professionals by skills & Boolean query",
   },
@@ -47,7 +46,6 @@ const PLATFORMS = [
     label: "Naukri Resume Database",
     shortLabel: "Naukri",
     color: "#ef4444",
-    hoverColor: "#dc2626",
     icon: null,
     letter: "N",
     description: "India's largest candidate database",
@@ -57,7 +55,6 @@ const PLATFORMS = [
     label: "Instahyre Candidate Search",
     shortLabel: "Instahyre",
     color: "#7c3aed",
-    hoverColor: "#6d28d9",
     icon: null,
     letter: "I",
     description: "AI-curated tech candidates in India",
@@ -67,7 +64,6 @@ const PLATFORMS = [
     label: "Hirist Tech Search",
     shortLabel: "Hirist",
     color: "#0ea5e9",
-    hoverColor: "#0284c7",
     icon: null,
     letter: "H",
     description: "Tech-focused job platform with candidates",
@@ -77,7 +73,6 @@ const PLATFORMS = [
     label: "Indeed Resume Search",
     shortLabel: "Indeed",
     color: "#2557a7",
-    hoverColor: "#1a4480",
     icon: null,
     letter: "i",
     description: "Browse candidate resumes posted on Indeed",
@@ -87,32 +82,82 @@ const PLATFORMS = [
     label: "GitHub User Search",
     shortLabel: "GitHub",
     color: "#24292f",
-    hoverColor: "#111827",
     icon: Github,
     description: "Find developers by skills & open-source activity",
   },
 ];
 
 export default function Jobs() {
-  const [jdText, setJdText] = useState("");
-  const [location, setLocation] = useState("");
+  const [jdInputMode, setJdInputMode] = useState<"paste" | "upload">("paste");
+  const [jdText, setJdText]           = useState("");
+  const [location, setLocation]       = useState("");
   const [isAnalysing, setIsAnalysing] = useState(false);
-  const [result, setResult] = useState<CandidateSearchResult | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [result, setResult]           = useState<CandidateSearchResult | null>(null);
+  const [copied, setCopied]           = useState(false);
+
+  // File upload state
+  const [uploadedFile, setUploadedFile]   = useState<File | null>(null);
+  const [isDragging, setIsDragging]       = useState(false);
+  const [isExtracting, setIsExtracting]   = useState(false);
+  const fileInputRef                       = useRef<HTMLInputElement>(null);
+
   const { toast } = useToast();
 
-  const handleAnalyse = async () => {
-    if (!jdText.trim()) {
-      toast({ title: "Please paste a job description first", variant: "destructive" });
+  const handleFileDrop = useCallback((file: File) => {
+    const allowed = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/msword",
+      "text/plain",
+    ];
+    if (!allowed.includes(file.type)) {
+      toast({ title: "Only PDF, DOCX, DOC, and TXT files are supported", variant: "destructive" });
+      return;
+    }
+    setUploadedFile(file);
+    setJdText("");
+  }, [toast]);
+
+  const handleDragOver  = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); };
+  const handleDragLeave = () => setIsDragging(false);
+  const handleDrop      = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) handleFileDrop(file);
+  };
+
+  async function handleExtractJd() {
+    if (!uploadedFile) return;
+    setIsExtracting(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", uploadedFile);
+      const res  = await fetch(`${API}/api/ai/upload-resume`, { method: "POST", body: formData });
+      const data = await res.json() as { text?: string; error?: string };
+      if (!res.ok || data.error) throw new Error(data.error ?? "Extraction failed");
+      setJdText(data.text ?? "");
+      toast({ title: "JD extracted — review below, then click Find Candidates" });
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "Failed to read file", variant: "destructive" });
+    } finally {
+      setIsExtracting(false);
+    }
+  }
+
+  async function handleAnalyse() {
+    const text = jdText.trim();
+    if (!text) {
+      toast({ title: "Please add a job description first", variant: "destructive" });
       return;
     }
     setIsAnalysing(true);
     setResult(null);
     try {
-      const res = await fetch(`${API}/api/ai/candidate-search`, {
+      const res  = await fetch(`${API}/api/ai/candidate-search`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jdText, location }),
+        body: JSON.stringify({ jdText: text, location }),
       });
       const data = await res.json() as CandidateSearchResult & { error?: string };
       if (!res.ok) {
@@ -125,7 +170,7 @@ export default function Jobs() {
     } finally {
       setIsAnalysing(false);
     }
-  };
+  }
 
   const copyBoolean = () => {
     if (!result?.linkedinBooleanQuery) return;
@@ -144,25 +189,141 @@ export default function Jobs() {
           Employee Search
         </h1>
         <p className="text-muted-foreground mt-1">
-          Paste a Job Description — AI extracts requirements and generates candidate searches across LinkedIn, Naukri, GitHub and more.
+          Paste or upload a Job Description — AI extracts requirements and generates candidate searches across LinkedIn, Naukri, GitHub and more.
         </p>
       </div>
 
       {/* Input Card */}
       <Card>
         <CardContent className="pt-5 space-y-4">
-          <div className="space-y-2">
-            <Label className="text-sm font-medium">Job Description *</Label>
-            <Textarea
-              placeholder="Paste the full job description here (responsibilities, requirements, skills, qualifications)…"
-              value={jdText}
-              onChange={(e) => setJdText(e.target.value)}
-              rows={10}
-              className="resize-y font-mono text-sm"
-            />
-            <p className="text-xs text-muted-foreground">{jdText.length} characters · AI reads the full JD to extract role, skills, and experience</p>
+
+          {/* Mode toggle */}
+          <div className="flex rounded-lg border overflow-hidden w-fit">
+            <button
+              className={`px-4 py-2 text-sm font-medium flex items-center gap-2 transition-colors ${jdInputMode === "paste" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+              onClick={() => setJdInputMode("paste")}
+            >
+              <FileText className="h-4 w-4" />
+              Paste JD
+            </button>
+            <button
+              className={`px-4 py-2 text-sm font-medium flex items-center gap-2 transition-colors ${jdInputMode === "upload" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+              onClick={() => setJdInputMode("upload")}
+            >
+              <Upload className="h-4 w-4" />
+              Upload JD
+            </button>
           </div>
 
+          {/* Paste mode */}
+          {jdInputMode === "paste" && (
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Job Description</Label>
+              <Textarea
+                placeholder="Paste the full job description here (responsibilities, requirements, skills, qualifications)…"
+                value={jdText}
+                onChange={(e) => setJdText(e.target.value)}
+                rows={10}
+                className="resize-y font-mono text-sm"
+              />
+              <p className="text-xs text-muted-foreground">{jdText.length} characters · AI reads the full JD to extract role, skills, and experience</p>
+            </div>
+          )}
+
+          {/* Upload mode */}
+          {jdInputMode === "upload" && (
+            <div className="space-y-3">
+              <Label className="text-sm font-medium">Upload Job Description File</Label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.doc,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleFileDrop(file);
+                }}
+              />
+              <div
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                onClick={() => !uploadedFile && fileInputRef.current?.click()}
+                className={`border-2 border-dashed rounded-xl p-8 text-center transition-all cursor-pointer ${
+                  isDragging
+                    ? "border-primary bg-primary/10"
+                    : uploadedFile
+                    ? "border-green-400 bg-green-50 dark:bg-green-950/20"
+                    : "border-muted-foreground/30 hover:border-primary hover:bg-primary/5"
+                }`}
+              >
+                {uploadedFile ? (
+                  <div className="space-y-2">
+                    <div className="w-12 h-12 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center mx-auto">
+                      <File className="h-6 w-6 text-green-600" />
+                    </div>
+                    <p className="font-semibold text-green-700 dark:text-green-400">{uploadedFile.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {(uploadedFile.size / 1024).toFixed(1)} KB
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setUploadedFile(null);
+                        setJdText("");
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="text-xs"
+                    >
+                      Choose different file
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
+                      <Upload className="h-7 w-7 text-primary" />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-base">Drop the JD file here</p>
+                      <p className="text-sm text-muted-foreground mt-1">or click to browse files</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground">PDF, DOCX, DOC, TXT · Max 10MB</p>
+                  </div>
+                )}
+              </div>
+
+              {uploadedFile && !jdText && (
+                <Button
+                  onClick={handleExtractJd}
+                  disabled={isExtracting}
+                  className="w-full gap-2"
+                >
+                  {isExtracting ? (
+                    <><RefreshCw className="h-4 w-4 animate-spin" /> Extracting text…</>
+                  ) : (
+                    <><Sparkles className="h-4 w-4" /> Extract JD Text</>
+                  )}
+                </Button>
+              )}
+
+              {jdText && (
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Extracted text (editable)</Label>
+                  <Textarea
+                    value={jdText}
+                    onChange={(e) => setJdText(e.target.value)}
+                    rows={6}
+                    className="resize-y font-mono text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">{jdText.length} characters</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Location + Analyse button */}
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1 space-y-1">
               <Label className="text-sm font-medium flex items-center gap-1.5">
@@ -181,15 +342,9 @@ export default function Jobs() {
                 className="gap-2 px-6 w-full sm:w-auto"
               >
                 {isAnalysing ? (
-                  <>
-                    <Sparkles className="h-4 w-4 animate-pulse" />
-                    Analysing JD…
-                  </>
+                  <><Sparkles className="h-4 w-4 animate-pulse" />Analysing JD…</>
                 ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Find Candidates
-                  </>
+                  <><Sparkles className="h-4 w-4" />Find Candidates</>
                 )}
               </Button>
             </div>
@@ -252,7 +407,6 @@ export default function Jobs() {
                 </CardContent>
               </Card>
             )}
-
             {result.preferredSkills && result.preferredSkills.length > 0 && (
               <Card>
                 <CardHeader className="pb-2 pt-4">
@@ -264,9 +418,7 @@ export default function Jobs() {
                 <CardContent className="pb-4">
                   <div className="flex flex-wrap gap-1.5">
                     {result.preferredSkills.map((s) => (
-                      <Badge key={s} variant="outline" className="text-xs">
-                        {s}
-                      </Badge>
+                      <Badge key={s} variant="outline" className="text-xs">{s}</Badge>
                     ))}
                   </div>
                 </CardContent>
@@ -365,7 +517,7 @@ export default function Jobs() {
             <div>
               <p className="font-medium text-muted-foreground">No search yet</p>
               <p className="text-sm text-muted-foreground/70 mt-1">
-                Paste a job description above and click "Find Candidates" — AI will extract skills, experience requirements, and generate optimised search links across 6 platforms.
+                Paste or upload a job description above and click "Find Candidates" — AI will extract skills, experience requirements, and generate optimised search links across 6 platforms.
               </p>
             </div>
           </CardContent>

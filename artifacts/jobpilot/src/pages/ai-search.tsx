@@ -69,7 +69,7 @@ function timeAgo(dateStr: string) {
 
 export default function AISearchPage() {
   const [step, setStep] = useState<Step>("upload");
-  const [inputMode, setInputMode] = useState<"paste" | "upload">("upload");
+  const [inputMode, setInputMode] = useState<"paste" | "upload" | "keywords">("upload");
   const [resumeText, setResumeText] = useState("");
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -336,7 +336,7 @@ ${content.replace(/\n/g, "<br>")}
             size="icon"
             onClick={() => {
               if (step === "parsed") setStep("upload");
-              else if (step === "jobs") setStep("parsed");
+              else if (step === "jobs") setStep(parsed ? "parsed" : "upload");
               else if (step === "tailor") setStep("jobs");
             }}
             title="Go back"
@@ -419,6 +419,13 @@ ${content.replace(/\n/g, "<br>")}
               >
                 <FileText className="h-4 w-4" />
                 Paste Text
+              </button>
+              <button
+                className={`px-4 py-2 text-sm font-medium flex items-center gap-2 transition-colors ${inputMode === "keywords" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                onClick={() => setInputMode("keywords")}
+              >
+                <Search className="h-4 w-4" />
+                Quick Search
               </button>
             </div>
 
@@ -533,6 +540,50 @@ React, TypeScript, Node.js, Python, AWS..."
                     )}
                   </Button>
                 </div>
+              </div>
+            )}
+
+            {inputMode === "keywords" && (
+              <div className="space-y-5">
+                <div className="rounded-lg bg-muted/40 border px-4 py-3 text-sm text-muted-foreground flex items-start gap-2">
+                  <Search className="h-4 w-4 shrink-0 mt-0.5 text-primary" />
+                  <span>Skip the resume — just enter a job role or keywords and a location to instantly search for matching jobs. No AI scoring without a resume, but all live results are shown.</span>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Role / Keywords *</label>
+                    <Input
+                      placeholder="e.g. Senior React Developer, Data Scientist"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSearchJobs()}
+                    />
+                    <p className="text-xs text-muted-foreground">Job title, tech stack, or skill keywords</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5" /> Location *
+                    </label>
+                    <Input
+                      placeholder="e.g. Bangalore, Mumbai, Hyderabad"
+                      value={searchLocation}
+                      onChange={(e) => setSearchLocation(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSearchJobs()}
+                    />
+                    <p className="text-xs text-muted-foreground">City, state, or country</p>
+                  </div>
+                </div>
+                <Button
+                  onClick={handleSearchJobs}
+                  disabled={isSearching || !searchQuery.trim() || !searchLocation.trim()}
+                  className="gap-2 w-full sm:w-auto"
+                >
+                  {isSearching ? (
+                    <><RefreshCw className="h-4 w-4 animate-spin" />Searching…</>
+                  ) : (
+                    <><Search className="h-4 w-4" />Search Jobs</>
+                  )}
+                </Button>
               </div>
             )}
           </CardContent>

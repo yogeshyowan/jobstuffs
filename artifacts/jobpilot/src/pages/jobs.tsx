@@ -1,253 +1,374 @@
 import { useState } from "react";
-import { useListJobs, useCreateJob, useUpdateJob, useDeleteJob, getListJobsQueryKey } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Plus, Search, MapPin, Building2, DollarSign, ExternalLink, Trash2, Pencil } from "lucide-react";
+import {
+  UserSearch, Sparkles, Copy, Check, ExternalLink,
+  Briefcase, Clock, Star, BookOpen, MapPin, ChevronRight,
+  Github, Linkedin,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-const STATUS_COLORS: Record<string, string> = {
-  new: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-  saved: "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200",
-  applied: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200",
-  interviewing: "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200",
-  offered: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-  rejected: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
-  archived: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200",
-};
+const API = import.meta.env.BASE_URL.replace(/\/$/, "").replace(/\/__replco.*/, "");
 
-const JOB_TYPE_LABELS: Record<string, string> = {
-  full_time: "Full Time",
-  part_time: "Part Time",
-  contract: "Contract",
-  internship: "Internship",
-  remote: "Remote",
-};
+interface CandidateSearchResult {
+  role?: string;
+  domain?: string;
+  experienceYears?: string;
+  requiredSkills?: string[];
+  preferredSkills?: string[];
+  keyQualifications?: string[];
+  linkedinBooleanQuery?: string;
+  searchLinks?: {
+    linkedin: string;
+    naukri: string;
+    github: string;
+    indeed: string;
+    hirist: string;
+    instahyre: string;
+  };
+}
+
+const PLATFORMS = [
+  {
+    key: "linkedin" as const,
+    label: "LinkedIn People Search",
+    shortLabel: "LinkedIn",
+    color: "#0077B5",
+    hoverColor: "#006097",
+    icon: Linkedin,
+    description: "Search professionals by skills & Boolean query",
+  },
+  {
+    key: "naukri" as const,
+    label: "Naukri Resume Database",
+    shortLabel: "Naukri",
+    color: "#ef4444",
+    hoverColor: "#dc2626",
+    icon: null,
+    letter: "N",
+    description: "India's largest candidate database",
+  },
+  {
+    key: "instahyre" as const,
+    label: "Instahyre Candidate Search",
+    shortLabel: "Instahyre",
+    color: "#7c3aed",
+    hoverColor: "#6d28d9",
+    icon: null,
+    letter: "I",
+    description: "AI-curated tech candidates in India",
+  },
+  {
+    key: "hirist" as const,
+    label: "Hirist Tech Search",
+    shortLabel: "Hirist",
+    color: "#0ea5e9",
+    hoverColor: "#0284c7",
+    icon: null,
+    letter: "H",
+    description: "Tech-focused job platform with candidates",
+  },
+  {
+    key: "indeed" as const,
+    label: "Indeed Resume Search",
+    shortLabel: "Indeed",
+    color: "#2557a7",
+    hoverColor: "#1a4480",
+    icon: null,
+    letter: "i",
+    description: "Browse candidate resumes posted on Indeed",
+  },
+  {
+    key: "github" as const,
+    label: "GitHub User Search",
+    shortLabel: "GitHub",
+    color: "#24292f",
+    hoverColor: "#111827",
+    icon: Github,
+    description: "Find developers by skills & open-source activity",
+  },
+];
 
 export default function Jobs() {
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [editingJob, setEditingJob] = useState<number | null>(null);
-  const queryClient = useQueryClient();
+  const [jdText, setJdText] = useState("");
+  const [location, setLocation] = useState("");
+  const [isAnalysing, setIsAnalysing] = useState(false);
+  const [result, setResult] = useState<CandidateSearchResult | null>(null);
+  const [copied, setCopied] = useState(false);
   const { toast } = useToast();
 
-  const { data: jobs, isLoading } = useListJobs(
-    { status: statusFilter || undefined, search: search || undefined },
-    { query: { queryKey: getListJobsQueryKey({ status: statusFilter || undefined, search: search || undefined }) } }
-  );
+  const handleAnalyse = async () => {
+    if (!jdText.trim()) {
+      toast({ title: "Please paste a job description first", variant: "destructive" });
+      return;
+    }
+    setIsAnalysing(true);
+    setResult(null);
+    try {
+      const res = await fetch(`${API}/api/ai/candidate-search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jdText, location }),
+      });
+      const data = await res.json() as CandidateSearchResult & { error?: string };
+      if (!res.ok) {
+        toast({ title: data.error ?? "Analysis failed", variant: "destructive" });
+        return;
+      }
+      setResult(data);
+    } catch {
+      toast({ title: "Failed to analyse job description", variant: "destructive" });
+    } finally {
+      setIsAnalysing(false);
+    }
+  };
 
-  const createJob = useCreateJob({
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
-        setIsCreateOpen(false);
-        toast({ title: "Job saved successfully" });
-      },
-    },
-  });
-
-  const updateJob = useUpdateJob({
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
-        setEditingJob(null);
-        toast({ title: "Job updated" });
-      },
-    },
-  });
-
-  const deleteJob = useDeleteJob({
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListJobsQueryKey() });
-        toast({ title: "Job removed" });
-      },
-    },
-  });
-
-  const [form, setForm] = useState({
-    title: "", company: "", location: "", description: "", requirements: "",
-    salary: "", jobType: "full_time", source: "", sourceUrl: "", notes: "",
-  });
-
-  const resetForm = () => setForm({
-    title: "", company: "", location: "", description: "", requirements: "",
-    salary: "", jobType: "full_time", source: "", sourceUrl: "", notes: "",
-  });
+  const copyBoolean = () => {
+    if (!result?.linkedinBooleanQuery) return;
+    navigator.clipboard.writeText(result.linkedinBooleanQuery);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    toast({ title: "Boolean query copied to clipboard" });
+  };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Job Board</h1>
-          <p className="text-muted-foreground">Track and manage your job opportunities</p>
-        </div>
-        <Dialog open={isCreateOpen} onOpenChange={(v) => { setIsCreateOpen(v); if (!v) resetForm(); }}>
-          <DialogTrigger asChild>
-            <Button data-testid="button-add-job"><Plus className="h-4 w-4 mr-2" /> Add Job</Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>Add New Job</DialogTitle></DialogHeader>
-            <div className="grid gap-4 py-2">
-              <div className="grid gap-2">
-                <Label>Job Title *</Label>
-                <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Senior Software Engineer" data-testid="input-job-title" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Company *</Label>
-                  <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} placeholder="Google" data-testid="input-job-company" />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Location *</Label>
-                  <Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="San Francisco, CA" data-testid="input-job-location" />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label>Description *</Label>
-                <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} data-testid="input-job-description" />
-              </div>
-              <div className="grid gap-2">
-                <Label>Requirements</Label>
-                <Textarea value={form.requirements} onChange={(e) => setForm({ ...form, requirements: e.target.value })} placeholder="React, TypeScript, Node.js" rows={2} data-testid="input-job-requirements" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Salary</Label>
-                  <Input value={form.salary} onChange={(e) => setForm({ ...form, salary: e.target.value })} placeholder="$150k - $200k" />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Job Type</Label>
-                  <Select value={form.jobType} onValueChange={(v) => setForm({ ...form, jobType: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="full_time">Full Time</SelectItem>
-                      <SelectItem value="part_time">Part Time</SelectItem>
-                      <SelectItem value="contract">Contract</SelectItem>
-                      <SelectItem value="internship">Internship</SelectItem>
-                      <SelectItem value="remote">Remote</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Source *</Label>
-                  <Input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} placeholder="LinkedIn" />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Source URL</Label>
-                  <Input value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} placeholder="https://..." />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label>Notes</Label>
-                <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} />
-              </div>
+      {/* Header */}
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
+          <UserSearch className="h-8 w-8 text-primary" />
+          Employee Search
+        </h1>
+        <p className="text-muted-foreground mt-1">
+          Paste a Job Description — AI extracts requirements and generates candidate searches across LinkedIn, Naukri, GitHub and more.
+        </p>
+      </div>
+
+      {/* Input Card */}
+      <Card>
+        <CardContent className="pt-5 space-y-4">
+          <div className="space-y-2">
+            <Label className="text-sm font-medium">Job Description *</Label>
+            <Textarea
+              placeholder="Paste the full job description here (responsibilities, requirements, skills, qualifications)…"
+              value={jdText}
+              onChange={(e) => setJdText(e.target.value)}
+              rows={10}
+              className="resize-y font-mono text-sm"
+            />
+            <p className="text-xs text-muted-foreground">{jdText.length} characters · AI reads the full JD to extract role, skills, and experience</p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex-1 space-y-1">
+              <Label className="text-sm font-medium flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5" /> Location (optional)
+              </Label>
+              <Input
+                placeholder="e.g. Bangalore, Karnataka"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+              />
+            </div>
+            <div className="flex items-end">
               <Button
-                onClick={() => createJob.mutate({ data: form as any })}
-                disabled={!form.title || !form.company || !form.location || !form.description || !form.source || createJob.isPending}
-                data-testid="button-submit-job"
+                onClick={handleAnalyse}
+                disabled={isAnalysing || !jdText.trim()}
+                className="gap-2 px-6 w-full sm:w-auto"
               >
-                {createJob.isPending ? "Saving..." : "Save Job"}
+                {isAnalysing ? (
+                  <>
+                    <Sparkles className="h-4 w-4 animate-pulse" />
+                    Analysing JD…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Find Candidates
+                  </>
+                )}
               </Button>
             </div>
-          </DialogContent>
-        </Dialog>
-      </div>
+          </div>
+        </CardContent>
+      </Card>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search jobs..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-            data-testid="input-search-jobs"
-          />
-        </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[180px]" data-testid="select-status-filter">
-            <SelectValue placeholder="All Statuses" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="new">New</SelectItem>
-            <SelectItem value="saved">Saved</SelectItem>
-            <SelectItem value="applied">Applied</SelectItem>
-            <SelectItem value="interviewing">Interviewing</SelectItem>
-            <SelectItem value="offered">Offered</SelectItem>
-            <SelectItem value="rejected">Rejected</SelectItem>
-            <SelectItem value="archived">Archived</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      {isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {[1, 2, 3].map((i) => <Skeleton key={i} className="h-48" />)}
-        </div>
-      ) : jobs && jobs.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {jobs.map((job) => (
-            <Card key={job.id} className="hover-elevate" data-testid={`card-job-${job.id}`}>
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1 flex-1 min-w-0">
-                    <CardTitle className="text-lg leading-tight truncate">{job.title}</CardTitle>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Building2 className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{job.company}</span>
-                    </div>
-                  </div>
-                  <div className="flex gap-1 ml-2">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => deleteJob.mutate({ id: job.id })} data-testid={`button-delete-job-${job.id}`}>
-                      <Trash2 className="h-4 w-4 text-muted-foreground" />
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline" className={STATUS_COLORS[job.status] || ""}>{job.status.replace("_", " ")}</Badge>
-                  <Badge variant="outline">{JOB_TYPE_LABELS[job.jobType] || job.jobType}</Badge>
-                  {job.matchScore !== null && (
-                    <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">{job.matchScore}% match</Badge>
-                  )}
-                </div>
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {job.location}</span>
-                  {job.salary && <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> {job.salary}</span>}
-                </div>
-                <p className="text-sm text-muted-foreground line-clamp-2">{job.description}</p>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">via {job.source}</span>
-                  {job.sourceUrl && (
-                    <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary flex items-center gap-1 hover:underline">
-                      View <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
+      {/* Results */}
+      {result && (
+        <div className="space-y-5">
+          {/* Role Summary Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Card className="bg-primary/5 border-primary/20">
+              <CardContent className="pt-4 pb-4 flex items-start gap-3">
+                <Briefcase className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Role</p>
+                  <p className="font-semibold text-sm mt-0.5">{result.role ?? "—"}</p>
                 </div>
               </CardContent>
             </Card>
-          ))}
-        </div>
-      ) : (
-        <Card className="p-12 text-center">
-          <div className="text-muted-foreground space-y-2">
-            <Briefcase className="h-12 w-12 mx-auto opacity-20" />
-            <p className="text-lg font-medium">No jobs found</p>
-            <p className="text-sm">Start adding jobs to track your opportunities</p>
+            <Card className="bg-primary/5 border-primary/20">
+              <CardContent className="pt-4 pb-4 flex items-start gap-3">
+                <BookOpen className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Domain</p>
+                  <p className="font-semibold text-sm mt-0.5">{result.domain ?? "—"}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="bg-primary/5 border-primary/20">
+              <CardContent className="pt-4 pb-4 flex items-start gap-3">
+                <Clock className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Experience</p>
+                  <p className="font-semibold text-sm mt-0.5">{result.experienceYears ?? "—"}</p>
+                </div>
+              </CardContent>
+            </Card>
           </div>
+
+          {/* Skills */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {result.requiredSkills && result.requiredSkills.length > 0 && (
+              <Card>
+                <CardHeader className="pb-2 pt-4">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Star className="h-4 w-4 text-amber-500" />
+                    Must-Have Skills
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pb-4">
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.requiredSkills.map((s) => (
+                      <Badge key={s} className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-amber-300 dark:border-amber-700 text-xs" variant="outline">
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {result.preferredSkills && result.preferredSkills.length > 0 && (
+              <Card>
+                <CardHeader className="pb-2 pt-4">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <ChevronRight className="h-4 w-4 text-blue-500" />
+                    Nice-to-Have Skills
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pb-4">
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.preferredSkills.map((s) => (
+                      <Badge key={s} variant="outline" className="text-xs">
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* Key Qualifications */}
+          {result.keyQualifications && result.keyQualifications.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2 pt-4">
+                <CardTitle className="text-sm">Key Hiring Criteria</CardTitle>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <ul className="space-y-1.5">
+                  {result.keyQualifications.map((q, i) => (
+                    <li key={i} className="flex items-start gap-2 text-sm text-muted-foreground">
+                      <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs flex items-center justify-center shrink-0 mt-0.5 font-semibold">{i + 1}</span>
+                      {q}
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Boolean Query */}
+          {result.linkedinBooleanQuery && (
+            <Card className="border-primary/30">
+              <CardHeader className="pb-2 pt-4">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Linkedin className="h-4 w-4 text-[#0077B5]" />
+                    LinkedIn Boolean Search Query
+                  </CardTitle>
+                  <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={copyBoolean}>
+                    {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copied ? "Copied!" : "Copy"}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <div className="bg-muted/60 rounded-md px-3 py-2.5 font-mono text-xs leading-relaxed break-words select-all">
+                  {result.linkedinBooleanQuery}
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Paste this into <strong>LinkedIn People Search</strong> or <strong>LinkedIn Recruiter</strong> for precision candidate sourcing.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Platform Search Links */}
+          {result.searchLinks && (
+            <Card>
+              <CardHeader className="pb-2 pt-4">
+                <CardTitle className="text-sm">Search Candidates on Platforms</CardTitle>
+                <p className="text-xs text-muted-foreground">Click any platform to open a pre-filled candidate search. Some platforms require login to see full profiles.</p>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {PLATFORMS.map((p) => {
+                    const href = result.searchLinks![p.key];
+                    if (!href) return null;
+                    const IconComp = p.icon;
+                    return (
+                      <a key={p.key} href={href} target="_blank" rel="noopener noreferrer" className="block">
+                        <div
+                          className="flex items-center gap-3 px-4 py-3 rounded-lg text-white text-sm font-semibold transition-opacity hover:opacity-90"
+                          style={{ backgroundColor: p.color }}
+                        >
+                          <span className="w-6 h-6 flex items-center justify-center shrink-0">
+                            {IconComp ? <IconComp className="h-4 w-4" /> : <span className="font-bold">{p.letter}</span>}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate">{p.shortLabel}</div>
+                            <div className="text-[10px] font-normal opacity-80 truncate">{p.description}</div>
+                          </div>
+                          <ExternalLink className="h-3.5 w-3.5 ml-auto shrink-0 opacity-70" />
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* Empty prompt */}
+      {!result && !isAnalysing && (
+        <Card className="border-dashed">
+          <CardContent className="py-12 text-center space-y-3">
+            <UserSearch className="h-12 w-12 mx-auto text-muted-foreground/30" />
+            <div>
+              <p className="font-medium text-muted-foreground">No search yet</p>
+              <p className="text-sm text-muted-foreground/70 mt-1">
+                Paste a job description above and click "Find Candidates" — AI will extract skills, experience requirements, and generate optimised search links across 6 platforms.
+              </p>
+            </div>
+          </CardContent>
         </Card>
       )}
     </div>

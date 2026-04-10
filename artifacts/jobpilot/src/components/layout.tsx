@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard,
-  Briefcase,
+  UserSearch,
   FileText,
   KanbanSquare,
   Users,
@@ -18,7 +18,7 @@ import { ThemeToggle } from "./theme-toggle";
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/ai-search", label: "AI Job Search", icon: Sparkles, highlight: true },
-  { href: "/jobs", label: "Job Board", icon: Briefcase },
+  { href: "/jobs", label: "Employee Search", icon: UserSearch },
   { href: "/applications", label: "Applications", icon: KanbanSquare },
   { href: "/resumes", label: "Resumes", icon: FileText },
   { href: "/contacts", label: "Network", icon: Users },

@@ -435,6 +435,79 @@ Return ONLY a JSON array:
   });
 });
 
+router.post("/ai/candidate-search", async (req, res): Promise<void> => {
+  const { jdText = "", location = "" } = req.body as { jdText?: string; location?: string };
+
+  if (!jdText.trim()) {
+    res.status(400).json({ error: "Please paste a job description." });
+    return;
+  }
+
+  try {
+    const aiResp = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      max_completion_tokens: 2048,
+      messages: [{
+        role: "system",
+        content: "You are a senior technical recruiter. Return ONLY valid JSON with no markdown fences or extra text."
+      }, {
+        role: "user",
+        content: `Analyse this job description and extract structured hiring criteria for sourcing candidates.
+
+JOB DESCRIPTION:
+${jdText.slice(0, 4000)}
+
+LOCATION CONTEXT: ${location || "Not specified"}
+
+Return ONLY this JSON (no extra text):
+{
+  "role": "exact job title",
+  "domain": "e.g. QA Automation, Full Stack Development, Data Science",
+  "experienceYears": "e.g. 3-5 years",
+  "requiredSkills": ["skill1", "skill2"],
+  "preferredSkills": ["skill1", "skill2"],
+  "keyQualifications": ["one-line key requirement 1", "one-line key requirement 2"],
+  "linkedinBooleanQuery": "optimised Boolean string using AND/OR/NOT for LinkedIn People Search (max 512 chars)",
+  "githubSearchQuery": "skills-based GitHub user search string",
+  "naukriSearchQuery": "simple keyword string for Naukri resume search"
+}`
+      }]
+    });
+
+    const raw = aiResp.choices[0]?.message?.content?.trim() ?? "";
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start === -1 || end === -1) {
+      res.status(500).json({ error: "AI could not parse the job description. Try again." });
+      return;
+    }
+    const parsed = JSON.parse(raw.slice(start, end + 1)) as {
+      role?: string; domain?: string; experienceYears?: string;
+      requiredSkills?: string[]; preferredSkills?: string[];
+      keyQualifications?: string[];
+      linkedinBooleanQuery?: string; githubSearchQuery?: string; naukriSearchQuery?: string;
+    };
+
+    const linkedinQ = parsed.linkedinBooleanQuery ?? parsed.role ?? "";
+    const githubQ = parsed.githubSearchQuery ?? (parsed.requiredSkills ?? []).slice(0, 3).join(" ");
+    const naukriQ = parsed.naukriSearchQuery ?? parsed.role ?? "";
+    const loc = location.trim();
+
+    const searchLinks = {
+      linkedin: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(linkedinQ)}${loc ? `&geoUrn=${encodeURIComponent(loc)}` : ""}&origin=GLOBAL_SEARCH_HEADER`,
+      naukri: `https://www.naukri.com/rms/manpower/searchresume.do?searchText=${encodeURIComponent(naukriQ)}${loc ? `&location=${encodeURIComponent(loc)}` : ""}`,
+      github: `https://github.com/search?type=users&q=${encodeURIComponent(githubQ)}`,
+      indeed: `https://www.indeed.com/resumes?q=${encodeURIComponent(naukriQ)}&l=${encodeURIComponent(loc)}`,
+      hirist: `https://www.hirist.tech/search/?q=${encodeURIComponent(naukriQ)}`,
+      instahyre: `https://www.instahyre.com/search/candidates/?q=${encodeURIComponent(naukriQ)}`,
+    };
+
+    res.json({ ...parsed, searchLinks, linkedinBooleanQuery: linkedinQ });
+  } catch {
+    res.status(500).json({ error: "Failed to analyse job description. Please try again." });
+  }
+});
+
 router.post("/ai/tailor-resume", async (req, res): Promise<void> => {
   const { resumeText, jobTitle, jobDescription, prompt, resumeId } = req.body as {
     resumeText?: string;

@@ -5,32 +5,32 @@ import {
   UserSearch,
   FileText,
   KanbanSquare,
-  Users,
-  MessageSquare,
+  Network,
+  MessageSquareText,
   Wand2,
   Sparkles,
   Menu,
+  Brain,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/ai-search", label: "AI Job Search", icon: Sparkles, highlight: true },
-  { href: "/jobs", label: "Employee Search", icon: UserSearch },
-  { href: "/applications", label: "Applications", icon: KanbanSquare },
-  { href: "/resumes", label: "Resumes", icon: FileText },
-  { href: "/contacts", label: "Network", icon: Users },
-  { href: "/interviews", label: "Interviews", icon: MessageSquare },
-  { href: "/skills", label: "Skill Gaps", icon: Wand2 },
+  { href: "/",             label: "Home",                icon: LayoutDashboard },
+  { href: "/ai-search",   label: "AI Resume Adjust",    icon: Sparkles,          highlight: true },
+  { href: "/jobs",        label: "AI Candidate Search", icon: UserSearch,         highlight: true },
+  { href: "/skills",      label: "AI Skill Gaps",       icon: Brain,              highlight: true },
+  { href: "/interviews",  label: "AI Interview FAQ",    icon: MessageSquareText,  highlight: true },
+  { href: "/contacts",    label: "AI Network Search",   icon: Network,            highlight: true },
+  { href: "/applications",label: "Applications",        icon: KanbanSquare },
+  { href: "/resumes",     label: "Resumes",             icon: FileText },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Close mobile menu on route change
   useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [location]);
@@ -45,7 +45,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             JobPilot
           </div>
         </Link>
-        <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
+        <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-0.5">
           {NAV_ITEMS.map((item) => {
             const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
             return (
@@ -55,15 +55,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     isActive
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : item.highlight && !isActive
-                      ? "text-primary bg-primary/10 hover:bg-primary/20"
+                      ? "text-primary hover:bg-primary/10"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                   data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
                 >
-                  <item.icon className="h-4 w-4" />
-                  {item.label}
+                  <item.icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
                   {item.highlight && !isActive && (
-                    <span className="ml-auto text-[10px] bg-primary text-primary-foreground rounded px-1 py-0.5 font-bold">AI</span>
+                    <span className="ml-auto text-[9px] bg-primary/20 text-primary rounded px-1 py-0.5 font-bold shrink-0">AI</span>
                   )}
                 </div>
               </Link>
@@ -104,7 +104,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <Wand2 className="mr-2 h-5 w-5" />
                   JobPilot
                 </div>
-                <nav className="p-4 space-y-1">
+                <nav className="p-4 space-y-0.5">
                   {NAV_ITEMS.map((item) => {
                     const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
                     return (
@@ -114,14 +114,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                             isActive
                               ? "bg-primary text-primary-foreground shadow-sm"
                               : item.highlight && !isActive
-                              ? "text-primary bg-primary/10 hover:bg-primary/20"
+                              ? "text-primary hover:bg-primary/10"
                               : "text-muted-foreground hover:bg-muted hover:text-foreground"
                           }`}
                         >
-                          <item.icon className="h-4 w-4" />
-                          {item.label}
+                          <item.icon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
                           {item.highlight && !isActive && (
-                            <span className="ml-auto text-[10px] bg-primary text-primary-foreground rounded px-1 py-0.5 font-bold">AI</span>
+                            <span className="ml-auto text-[9px] bg-primary/20 text-primary rounded px-1 py-0.5 font-bold shrink-0">AI</span>
                           )}
                         </div>
                       </Link>

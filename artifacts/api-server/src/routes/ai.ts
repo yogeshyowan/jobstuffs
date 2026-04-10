@@ -160,7 +160,7 @@ async function searchWithJSearch(query: string, location: string, limitNum: numb
       title: job.job_title,
       company: job.employer_name,
       url: job.job_apply_link,
-      location: job.job_is_remote ? "Remote" : (loc || "Not specified"),
+      location: loc || (job.job_is_remote ? "Remote" : "Not specified"),
       jobType: job.job_employment_type ?? null,
       tags: job.job_required_skills?.slice(0, 6) ?? [],
       salary,

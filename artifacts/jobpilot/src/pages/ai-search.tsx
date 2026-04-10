@@ -611,7 +611,7 @@ React, TypeScript, Node.js, Python, AWS..."
                       Add a free RapidAPI key to search LinkedIn &amp; Indeed directly
                     </p>
                     <p className="text-xs text-blue-700 dark:text-blue-400">
-                      Currently showing remote-only jobs from Remotive. Connect <strong>JSearch via RapidAPI</strong> (free — 500 requests/month) to get real LinkedIn, Indeed &amp; Glassdoor listings filtered by your location and posting date.
+                      Connect <strong>JSearch via RapidAPI</strong> (free — 500 requests/month) to get real LinkedIn, Indeed &amp; Glassdoor listings filtered by your location and posting date.
                     </p>
                     <ol className="text-xs text-blue-700 dark:text-blue-400 list-decimal ml-4 space-y-0.5 mt-1">
                       <li>Go to <a href="https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch" target="_blank" rel="noopener noreferrer" className="underline font-medium">rapidapi.com → JSearch</a> and subscribe to the free tier</li>
@@ -646,49 +646,13 @@ React, TypeScript, Node.js, Python, AWS..."
             </div>
           </Card>
 
-          {/* Location explanation banner — only shown when falling back to Remotive (remote-only) */}
-          {hasLocation && isRemoteOnly && searchLinks && (
-            <Card className="border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30">
-              <CardContent className="py-4">
-                <div className="flex gap-3">
-                  <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <div className="space-y-2">
-                    <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-                      Office jobs in {searchLocation} — search LinkedIn, Naukri, or Indeed directly
-                    </p>
-                    <p className="text-xs text-amber-700 dark:text-amber-400">
-                      The jobs below are <strong>remote-first</strong> openings from Remotive. For on-site or hybrid roles in {searchLocation}, click any platform link below — your search and 2-week filter are already pre-filled.
-                    </p>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      <a href={searchLinks.linkedin} target="_blank" rel="noopener noreferrer">
-                        <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0077B5] text-white text-sm font-semibold hover:bg-[#006097] transition-colors">
-                          <span>in</span> LinkedIn Jobs <ExternalLink className="h-3.5 w-3.5" />
-                        </button>
-                      </a>
-                      <a href={searchLinks.naukri} target="_blank" rel="noopener noreferrer">
-                        <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ef4444] text-white text-sm font-semibold hover:bg-[#dc2626] transition-colors">
-                          Naukri <ExternalLink className="h-3.5 w-3.5" />
-                        </button>
-                      </a>
-                      <a href={searchLinks.indeed} target="_blank" rel="noopener noreferrer">
-                        <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2557a7] text-white text-sm font-semibold hover:bg-[#1a4480] transition-colors">
-                          Indeed <ExternalLink className="h-3.5 w-3.5" />
-                        </button>
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Remote links (when no location entered) */}
-          {!hasLocation && searchLinks && (
+          {/* Platform deep-links — always show so users can also search directly */}
+          {searchLinks && (
             <Card className="border-primary/20 bg-primary/5">
               <CardContent className="py-3">
                 <p className="text-sm font-medium mb-2 flex items-center gap-1.5">
                   <ExternalLink className="h-4 w-4 text-primary" />
-                  Also search on job platforms directly (last 2 weeks filter applied):
+                  Also search directly on job platforms (2-week filter pre-applied):
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <a href={searchLinks.linkedin} target="_blank" rel="noopener noreferrer">
@@ -714,7 +678,7 @@ React, TypeScript, Node.js, Python, AWS..."
           {/* Jobs count */}
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
-              <span className="font-semibold text-foreground">{jobs.length}</span> remote jobs
+              <span className="font-semibold text-foreground">{jobs.length}</span> jobs found
               {usedFallback ? " (last 30 days — expanded from 2 weeks)" : " from the last 2 weeks"}
             </p>
             {jobs.length > 0 && <p className="text-xs text-muted-foreground">Click any job to apply with AI assistance</p>}
@@ -732,11 +696,9 @@ React, TypeScript, Node.js, Python, AWS..."
               <CardContent className="py-10 text-center space-y-3">
                 <AlertCircle className="h-10 w-10 text-muted-foreground mx-auto" />
                 <div>
-                  <p className="font-medium">No remote listings found for this role</p>
+                  <p className="font-medium">No matching jobs found</p>
                   <p className="text-sm text-muted-foreground mt-1">
-                    {hasLocation
-                      ? `For "${searchQuery}" jobs in ${searchLocation}, use the LinkedIn, Naukri, or Indeed buttons above — they search location-specific roles directly.`
-                      : "Try a broader job title like \"QA Engineer\" instead of a specific title, or use the platform links above."}
+                    JSearch didn't return results for this role in {searchLocation} right now. Use the LinkedIn, Naukri, or Indeed buttons above — they search location-specific roles directly and have the freshest listings.
                   </p>
                 </div>
               </CardContent>

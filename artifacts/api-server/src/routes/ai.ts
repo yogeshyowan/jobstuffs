@@ -187,52 +187,65 @@ router.post("/ai/search-jobs", async (req, res): Promise<void> => {
     return;
   }
 
-  // --- Step 1: AI generates an optimised JSearch query + location aliases ---
-  let searchQuery = query.trim() || "software engineer";
-  let locationAliases: string[] = [location.toLowerCase()];
+  // ─── Seed location aliases from user's raw input ───────────────────────────
+  // Split the typed location into individual meaningful words (min 3 chars),
+  // so "bangalore, karnataka 560100" → ["bangalore", "karnataka", "560100"]
+  const seedAliasWords = location
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(w => w.length >= 3);
 
+  let searchQueries: string[] = [query.trim() || "software engineer"];
+  let locationAliasWords: string[] = [...new Set(seedAliasWords)];
+
+  // ─── Step 1: AI analyses full resume → search queries + location aliases ───
   try {
     const aiQueryResp = await openrouter.chat.completions.create({
       model: FREE_MODEL,
       max_tokens: 8192,
       messages: [{
         role: "system",
-        content: "You are a job search expert. Return only valid JSON, no markdown, no explanation."
+        content: "You are a senior recruiter and job search expert. Return ONLY valid JSON with no markdown fences or extra text."
       }, {
         role: "user",
-        content: `Given this resume and search context, return a JSON object with:
-1. "searchQuery": The best 3-6 word JSearch query string to find matching jobs (job title + 1-2 key skills)
-2. "locationAliases": An array of all common name variants for the location that might appear in job listings (city name, abbreviations, metro area, state/province, country code etc.)
+        content: `Analyse this resume deeply and return a JSON object with exactly these fields:
 
-Resume (summary):
-${resumeText ? resumeText.slice(0, 2000) : "Not provided"}
+1. "searchQueries": Array of 3 different JSearch query strings (4-6 words each) that will surface jobs matching this person's SKILLS, DOMAIN, and EXPERIENCE LEVEL. Do NOT just use job title — base queries on their strongest skills and tech stack. Cover different angles (e.g. primary skill set, domain, seniority).
+2. "locationAliasWords": Array of INDIVIDUAL WORDS (not phrases) for every possible way this location might appear in a job listing — include: city name(s), alternate spellings, abbreviations, metro area, district, state, country, country code, and any nearby city names. Each element must be a SINGLE word (no spaces, no commas).
 
-User's preferred role: ${query || "Not specified"}
-User's location: ${location}
+Full resume:
+${resumeText ? resumeText.slice(0, 3500) : "Not provided"}
 
-Return ONLY this JSON (no extra text):
-{"searchQuery":"...","locationAliases":["...","..."]}`
+Preferred role hint (optional): ${query || "None"}
+Location input: ${location}
+
+Return ONLY this JSON (no extra text, no markdown):
+{"searchQueries":["...","...","..."],"locationAliasWords":["word1","word2","word3"]}`
       }]
     });
 
     const raw = aiQueryResp.choices[0]?.message?.content?.trim() ?? "";
-    const jsonStr = raw.startsWith("{") ? raw : raw.slice(raw.indexOf("{"));
-    const parsed = JSON.parse(jsonStr) as { searchQuery?: string; locationAliases?: string[] };
-    if (parsed.searchQuery) searchQuery = parsed.searchQuery;
-    if (Array.isArray(parsed.locationAliases) && parsed.locationAliases.length > 0) {
-      locationAliases = parsed.locationAliases.map((a: string) => a.toLowerCase());
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start !== -1 && end !== -1) {
+      const parsed = JSON.parse(raw.slice(start, end + 1)) as {
+        searchQueries?: string[];
+        locationAliasWords?: string[];
+      };
+      if (Array.isArray(parsed.searchQueries) && parsed.searchQueries.length > 0) {
+        searchQueries = parsed.searchQueries.filter(q => q.trim());
+      }
+      if (Array.isArray(parsed.locationAliasWords) && parsed.locationAliasWords.length > 0) {
+        // Merge AI aliases with seed words; keep unique single-word tokens only
+        const aiWords = parsed.locationAliasWords
+          .flatMap(w => w.toLowerCase().split(/[\s,]+/))
+          .filter(w => w.length >= 3);
+        locationAliasWords = [...new Set([...seedAliasWords, ...aiWords])];
+      }
     }
   } catch { /* use fallbacks */ }
 
-  // Build deep links using original query/location
-  const q = query.trim() || searchQuery;
-  const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(q)}&location=${encodeURIComponent(location)}&f_TPR=r1209600&sortBy=DD`;
-  const naukriSlug = q.toLowerCase().replace(/\s+/g, "-");
-  const naukriLocSlug = location.toLowerCase().replace(/\s+/g, "-");
-  const naukriUrl = `https://www.naukri.com/${naukriSlug}-jobs-in-${naukriLocSlug}?jobAge=14`;
-  const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(q)}&l=${encodeURIComponent(location)}&fromage=14&sort=date`;
-
-  // --- Step 2: Fetch from JSearch using AI-generated query ---
+  // ─── Location word-level matcher ────────────────────────────────────────────
   type JobResult = {
     id: string; title: string; company: string; url: string; location: string;
     jobType: string | null; tags: string[]; salary: string | null;
@@ -240,37 +253,63 @@ Return ONLY this JSON (no extra text):
     matchScore?: number; matchReason?: string;
   };
 
+  const jobLocMatchesUserLoc = (job: JobResult): boolean => {
+    const jobLocWords = job.location.toLowerCase().split(/[\s,/|()\-]+/).filter(w => w.length >= 3);
+    return jobLocWords.some(jw => locationAliasWords.some(aw => jw.includes(aw) || aw.includes(jw)));
+  };
+
+  // Build deep links
+  const displayQuery = query.trim() || searchQueries[0];
+  const linkedInUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(displayQuery)}&location=${encodeURIComponent(location)}&f_TPR=r1209600&sortBy=DD`;
+  const naukriSlug = displayQuery.toLowerCase().replace(/\s+/g, "-");
+  const naukriLocSlug = location.toLowerCase().replace(/\s+/g, "-");
+  const naukriUrl = `https://www.naukri.com/${naukriSlug}-jobs-in-${naukriLocSlug}?jobAge=14`;
+  const indeedUrl = `https://www.indeed.com/jobs?q=${encodeURIComponent(displayQuery)}&l=${encodeURIComponent(location)}&fromage=14&sort=date`;
+
+  // ─── Step 2: Fetch from JSearch — run up to 3 queries, deduplicate ────────
   let rawJobs: JobResult[] = [];
   let usedFallback = false;
 
-  const filterByLocation = (jobs: JobResult[]) =>
-    jobs.filter(j =>
-      locationAliases.some(alias =>
-        j.location.toLowerCase().includes(alias)
-      )
-    );
+  const dedupe = (jobs: JobResult[]): JobResult[] => {
+    const seen = new Set<string>();
+    return jobs.filter(j => {
+      const key = `${j.title.toLowerCase()}|${j.company.toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
 
   try {
-    let result = await searchWithJSearch(searchQuery, location, limitNum * 3, "week");
-    if (result && result.length > 0) {
-      const filtered = filterByLocation(result as JobResult[]);
-      rawJobs = filtered.length > 0 ? filtered.slice(0, limitNum) : (result as JobResult[]).slice(0, limitNum);
-    }
+    // Run all search queries in parallel for "week"
+    const weekResults = await Promise.allSettled(
+      searchQueries.map(q => searchWithJSearch(q, location, 30, "week"))
+    );
+    const weekJobs = dedupe(
+      weekResults.flatMap(r => r.status === "fulfilled" && r.value ? r.value as JobResult[] : [])
+    );
+
+    const locFiltered = weekJobs.filter(jobLocMatchesUserLoc);
+    rawJobs = (locFiltered.length > 0 ? locFiltered : weekJobs).slice(0, limitNum * 2);
 
     if (rawJobs.length === 0) {
-      result = await searchWithJSearch(searchQuery, location, limitNum * 3, "month");
-      if (result && result.length > 0) {
-        const filtered = filterByLocation(result as JobResult[]);
-        rawJobs = filtered.length > 0 ? filtered.slice(0, limitNum) : (result as JobResult[]).slice(0, limitNum);
-        usedFallback = true;
-      }
+      // Fallback: run all queries for "month"
+      const monthResults = await Promise.allSettled(
+        searchQueries.map(q => searchWithJSearch(q, location, 30, "month"))
+      );
+      const monthJobs = dedupe(
+        monthResults.flatMap(r => r.status === "fulfilled" && r.value ? r.value as JobResult[] : [])
+      );
+      const locFilteredMonth = monthJobs.filter(jobLocMatchesUserLoc);
+      rawJobs = (locFilteredMonth.length > 0 ? locFilteredMonth : monthJobs).slice(0, limitNum * 2);
+      usedFallback = true;
     }
   } catch {
     res.status(502).json({ error: "Failed to fetch jobs. Please try again." });
     return;
   }
 
-  // --- Step 3: AI scores each job against the resume ---
+  // ─── Step 3: AI scores every job against the FULL resume ──────────────────
   let jobs: JobResult[] = rawJobs;
 
   if (rawJobs.length > 0 && resumeText.trim().length > 50) {
@@ -279,7 +318,7 @@ Return ONLY this JSON (no extra text):
         id: j.id,
         title: j.title,
         company: j.company,
-        snippet: j.description.slice(0, 200),
+        description: j.description.slice(0, 400),
       }));
 
       const scoreResp = await openrouter.chat.completions.create({
@@ -287,32 +326,49 @@ Return ONLY this JSON (no extra text):
         max_tokens: 8192,
         messages: [{
           role: "system",
-          content: "You are a career advisor. Return only valid JSON, no markdown, no explanation."
+          content: "You are a strict career advisor. Return ONLY valid JSON with no markdown fences or extra text."
         }, {
           role: "user",
-          content: `Score how well each job matches this candidate's resume. Use 0-100.
+          content: `Score how well each job matches this candidate's resume. Base your score STRICTLY on:
+- Skills overlap (programming languages, frameworks, tools mentioned in resume vs job)
+- Domain/industry alignment
+- Experience level fit (years of experience, seniority)
+- NOT on job title alone
 
-Resume summary (first 1500 chars):
-${resumeText.slice(0, 1500)}
+Score 0-100 where:
+- 80-100: Excellent match (≥80% of key resume skills align)
+- 65-79: Good match (60-79% alignment)
+- 40-64: Partial match
+- 0-39: Poor match
+
+Full resume (use ALL of it for scoring):
+${resumeText.slice(0, 3500)}
 
 Jobs to score:
 ${JSON.stringify(jobList, null, 2)}
 
-Return ONLY a JSON array (no extra text):
-[{"id":"...","score":85,"reason":"2 line reason why it matches or doesn't"}]`
+Return ONLY a JSON array:
+[{"id":"...","score":85,"reason":"Concise 1-sentence reason referencing specific skills from the resume"}]`
         }]
       });
 
       const raw = scoreResp.choices[0]?.message?.content?.trim() ?? "";
-      const jsonStr = raw.startsWith("[") ? raw : raw.slice(raw.indexOf("["));
-      const scores = JSON.parse(jsonStr) as { id: string; score: number; reason: string }[];
+      const start = raw.indexOf("[");
+      const end = raw.lastIndexOf("]");
+      if (start !== -1 && end !== -1) {
+        const scores = JSON.parse(raw.slice(start, end + 1)) as { id: string; score: number; reason: string }[];
+        const scoreMap = new Map(scores.map(s => [s.id, s]));
+        const scored = rawJobs.map(j => ({
+          ...j,
+          matchScore: scoreMap.get(j.id)?.score ?? 50,
+          matchReason: scoreMap.get(j.id)?.reason ?? "",
+        }));
 
-      const scoreMap = new Map(scores.map(s => [s.id, s]));
-      jobs = rawJobs.map(j => ({
-        ...j,
-        matchScore: scoreMap.get(j.id)?.score ?? 50,
-        matchReason: scoreMap.get(j.id)?.reason ?? "",
-      })).sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
+        // Sort by score desc, surface at least 10 jobs (lower threshold if needed)
+        const sorted = scored.sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
+        const highMatch = sorted.filter(j => (j.matchScore ?? 0) >= 65);
+        jobs = (highMatch.length >= 5 ? highMatch : sorted).slice(0, limitNum);
+      }
     } catch { /* return unscored jobs */ }
   }
 
@@ -323,7 +379,7 @@ Return ONLY a JSON array (no extra text):
     isRemoteOnly: false,
     hasLocation: true,
     hasRapidApiKey: true,
-    aiSearchQuery: searchQuery,
+    aiSearchQuery: searchQueries[0],
     searchLinks: { linkedin: linkedInUrl, naukri: naukriUrl, indeed: indeedUrl },
   });
 });

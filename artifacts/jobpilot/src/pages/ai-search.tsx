@@ -723,7 +723,7 @@ React, TypeScript, Node.js, Python, AWS..."
           {aiSearchQuery && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 rounded-md px-3 py-2 border">
               <Sparkles className="h-3 w-3 text-primary shrink-0" />
-              <span>AI searched for: <span className="font-medium text-foreground">"{aiSearchQuery}"</span> — sorted by resume match score</span>
+              <span>AI matched jobs based on your full resume skills &amp; experience — results sorted by how well they fit you. Example query: <span className="font-medium text-foreground">"{aiSearchQuery}"</span></span>
             </div>
           )}
 

@@ -8,10 +8,12 @@ import interviewsRouter from "./interviews";
 import skillsRouter from "./skills";
 import dashboardRouter from "./dashboard";
 import aiRouter from "./ai";
+import authRouter from "./auth";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(authRouter);
 router.use(resumesRouter);
 router.use(jobsRouter);
 router.use(applicationsRouter);

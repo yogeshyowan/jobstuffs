@@ -154,6 +154,7 @@ export default function ATSCheck() {
   const [jdSearchLocation, setJdSearchLocation] = useState("");
   const [jdSearching, setJdSearching] = useState(false);
   const [jdSearchResults, setJdSearchResults] = useState<CachedJob[]>([]);
+  const [jdAutoSearching, setJdAutoSearching] = useState(false);
 
   useEffect(() => {
     try {
@@ -162,10 +163,35 @@ export default function ATSCheck() {
     } catch {}
   }, []);
 
+  function switchJdTab(tab: "paste" | "findjobs" | "search") {
+    setJdTab(tab);
+    if (tab === "findjobs" && cachedJobs.length === 0 && resumeText.trim()) {
+      handleAutoJdSearch();
+    }
+  }
+
   function applyJob(job: CachedJob) {
     setJobDescription(job.description ?? "");
     setTargetRole(job.title);
     setJdTab("paste");
+  }
+
+  async function handleAutoJdSearch() {
+    if (jdAutoSearching || jdSearching) return;
+    setJdAutoSearching(true);
+    try {
+      const res = await fetch(`${API}/api/ai/search-jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "", location: "", resumeText, limit: 10 }),
+      });
+      const data = await res.json() as { jobs?: CachedJob[]; error?: string };
+      if (res.ok && (data.jobs ?? []).length > 0) {
+        setCachedJobs(data.jobs!);
+        try { localStorage.setItem("findJobsAI_results", JSON.stringify(data.jobs!.slice(0, 30))); } catch {}
+      }
+    } catch {}
+    setJdAutoSearching(false);
   }
 
   async function handleJdSearch() {
@@ -299,7 +325,7 @@ export default function ATSCheck() {
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setJdTab(t.id)}
+                      onClick={() => switchJdTab(t.id)}
                       className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors flex-1 justify-center whitespace-nowrap
                         ${jdTab === t.id ? "bg-background text-foreground border-b-2 border-amber-500" : "text-muted-foreground hover:text-foreground"}`}
                     >
@@ -332,19 +358,30 @@ export default function ATSCheck() {
 
                 {jdTab === "findjobs" && (
                   <div className="p-3">
-                    {cachedJobs.length === 0 ? (
+                    {jdAutoSearching ? (
                       <div className="py-8 text-center text-muted-foreground">
+                        <Loader2 className="h-8 w-8 mx-auto mb-2 animate-spin text-amber-500 opacity-70" />
+                        <p className="text-sm font-medium">Finding relevant jobs for your resume…</p>
+                        <p className="text-xs mt-1 opacity-70">This usually takes 10–20 seconds</p>
+                      </div>
+                    ) : cachedJobs.length === 0 ? (
+                      <div className="py-8 text-center text-muted-foreground space-y-3">
                         <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-30" />
                         <p className="text-sm font-medium">No FindJobsAI results yet</p>
-                        <p className="text-xs mt-1">Use <strong>FindJobsAI</strong> to search jobs first, then come back here.</p>
+                        <p className="text-xs">{resumeText.trim() ? "Click below to auto-find relevant jobs using your resume." : "Add your resume on the left first, then come back here."}</p>
+                        {resumeText.trim() && (
+                          <button type="button" onClick={handleAutoJdSearch}
+                            className="mx-auto flex items-center gap-1.5 text-xs bg-amber-500 text-white px-3 py-1.5 rounded-md hover:bg-amber-600 transition-colors">
+                            <Sparkles className="h-3.5 w-3.5" />Run FindJobsAI Now
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-2 max-h-72 overflow-y-auto">
                         <div className="flex items-center justify-between mb-1">
                           <p className="text-xs text-muted-foreground">{cachedJobs.length} jobs — click one to use as JD</p>
-                          <button type="button" onClick={() => {
-                            try { const r = localStorage.getItem("findJobsAI_results"); if (r) setCachedJobs(JSON.parse(r)); } catch {}
-                          }} className="text-xs text-primary underline flex items-center gap-1">
+                          <button type="button" onClick={handleAutoJdSearch} disabled={jdAutoSearching}
+                            className="text-xs text-primary underline flex items-center gap-1 disabled:opacity-50">
                             <RefreshCw className="h-3 w-3" />Refresh
                           </button>
                         </div>

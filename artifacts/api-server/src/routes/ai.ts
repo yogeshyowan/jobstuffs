@@ -775,14 +775,14 @@ Return ONLY valid JSON in this exact shape:
   "currentSkills": ["skills the candidate has that are relevant to the JD"],
   "missingSkills": ["skills required by the JD but not found in the resume"],
   "requiredSkills": ["all skills explicitly required by the JD"],
-  "recommendations": ["3-5 specific actionable recommendations for the candidate to close skill gaps"]
+  "recommendations": ["5-7 specific, actionable steps to close the skill gaps. For each major gap be explicit: name exact courses (e.g. 'Complete the AWS Solutions Architect Associate course on Coursera'), certifications (e.g. 'Earn CKA - Certified Kubernetes Administrator by CNCF'), official documentation to study (e.g. 'Study the Docker official docs at docs.docker.com'), industry standards or specifications (e.g. 'Read the OpenAPI 3.0 specification at spec.openapis.org'), and free e-learning platforms (e.g. 'Complete the Python track on freeCodeCamp.org or the Codecademy Python course'). Always mention the exact resource name and platform."]
 }
 
 Rules:
 - matchScore should reflect true overlap; be honest and not overly generous
 - currentSkills: only include skills that appear in both the resume and JD
 - missingSkills: key gaps that would affect the candidate's application
-- recommendations: concrete, specific steps (e.g. "Complete AWS Solutions Architect Associate certification" not "Learn AWS")`
+- recommendations: each item must name a specific course, certification, documentation page, standard, or e-learning resource — not vague advice like "Learn Docker"`
         },
         {
           role: "user",
@@ -1101,7 +1101,7 @@ router.post("/ai/skill-resources", async (req, res): Promise<void> => {
       messages: [
         {
           role: "system",
-          content: `You are a career learning advisor. For each skill provided, return 4 curated learning resources with real, accurate URLs.
+          content: `You are a career learning advisor. For each skill provided, return 6 curated learning resources covering all resource types.
 
 Return ONLY valid JSON in this shape:
 {
@@ -1112,29 +1112,31 @@ Return ONLY valid JSON in this shape:
         {
           "title": "resource title",
           "url": "real URL to the resource",
-          "platform": "YouTube | Coursera | Udemy | freeCodeCamp | Official Docs | GitHub | LinkedIn Learning | W3Schools | MDN | Pluralsight",
-          "type": "video | course | documentation | tutorial | practice",
+          "platform": "YouTube | Coursera | Udemy | freeCodeCamp | Official Docs | GitHub | LinkedIn Learning | W3Schools | MDN | Pluralsight | Codecademy | edX | CNCF | AWS | Google Cloud | Microsoft Learn | IEEE | ISO | OWASP | W3C",
+          "type": "video | course | certification | e-learning | documentation | tutorial | practice | standard",
           "free": true or false,
           "difficulty": "Beginner | Intermediate | Advanced",
-          "duration": "e.g. 2 hours, 4 weeks, Self-paced"
+          "duration": "e.g. 2 hours, 4 weeks, Self-paced, Exam-based"
         }
       ]
     }
   ]
 }
 
-Use REAL URLs that exist. Prioritise:
-1. Official documentation (always first if it exists)
-2. A free YouTube tutorial or freeCodeCamp resource
-3. A Coursera or Udemy course (can be paid)
-4. A GitHub repo, W3Schools, or MDN page for practice
+For EACH skill, include AT LEAST one of each type where applicable:
+1. Official documentation (type: "documentation") — always include if it exists
+2. Free YouTube/freeCodeCamp/Codecademy resource (type: "video" or "e-learning")
+3. Paid or free structured course on Coursera, Udemy, edX, or LinkedIn Learning (type: "course")
+4. A recognised certification (type: "certification") — e.g. AWS Certified, CKA, Google Professional, PMP, CISSP, Scrum certifications
+5. An industry standard or specification document (type: "standard") — e.g. OpenAPI spec, ISO/IEC standards, OWASP guidelines, W3C specs, IEEE standards
+6. A hands-on practice resource on GitHub, Exercism, LeetCode, HackerRank, or Katacoda (type: "practice")
 
-Examples of REAL URLs:
-- Python: https://docs.python.org/3/, https://www.youtube.com/watch?v=rfscVS0vtbw
-- AWS: https://aws.amazon.com/training/, https://www.coursera.org/learn/aws-fundamentals
-- React: https://react.dev/, https://www.youtube.com/watch?v=bMknfKXIFA8
-- Docker: https://docs.docker.com/get-started/, https://www.youtube.com/watch?v=3c-iBn73dDE
-- SQL: https://www.w3schools.com/sql/, https://www.coursera.org/learn/sql-for-data-science`
+Use REAL URLs that exist. Examples of REAL URLs:
+- Python: https://docs.python.org/3/, https://www.youtube.com/watch?v=rfscVS0vtbw, https://www.coursera.org/specializations/python, https://www.freecodecamp.org/learn/scientific-computing-with-python/
+- AWS: https://aws.amazon.com/training/, https://www.coursera.org/learn/aws-fundamentals, https://aws.amazon.com/certification/certified-solutions-architect-associate/
+- Docker: https://docs.docker.com/get-started/, https://www.youtube.com/watch?v=3c-iBn73dDE, https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/
+- React: https://react.dev/, https://www.youtube.com/watch?v=bMknfKXIFA8, https://www.udemy.com/course/react-the-complete-guide-incl-redux/
+- SQL: https://www.w3schools.com/sql/, https://www.coursera.org/learn/sql-for-data-science, https://leetcode.com/studyplan/top-sql-50/`
         },
         {
           role: "user",

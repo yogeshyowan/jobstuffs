@@ -11,7 +11,8 @@ import {
   Copy, Check, Download, MessageSquareText, ChevronDown, ChevronUp,
   Lightbulb, Star, Brain, Layers, BookOpen, ExternalLink, Youtube,
   GraduationCap, FileCode, PlayCircle, Search, MapPin, Briefcase,
-  Clock, Loader2, Sparkles, Database, RefreshCw,
+  Clock, Loader2, Sparkles, Database, RefreshCw, Award, FileText,
+  Globe, Shield,
 } from "lucide-react";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -120,6 +121,7 @@ function JobPicker({ resumeText, onSelect, selected }: {
   const [searchLocation, setSearchLocation] = useState("");
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<CachedJob[]>([]);
+  const [autoSearching, setAutoSearching] = useState(false);
 
   useEffect(() => {
     try {
@@ -127,6 +129,29 @@ function JobPicker({ resumeText, onSelect, selected }: {
       if (raw) setCachedJobs(JSON.parse(raw));
     } catch {}
   }, []);
+
+  async function handleAutoSearch() {
+    if (autoSearching || searching) return;
+    setAutoSearching(true);
+    try {
+      const res = await fetch(`${API}/api/ai/search-jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "", location: "", resumeText, limit: 10 }),
+      });
+      const data = await res.json() as { jobs?: CachedJob[]; error?: string };
+      if (res.ok && (data.jobs ?? []).length > 0) {
+        setCachedJobs(data.jobs!);
+        try { localStorage.setItem("findJobsAI_results", JSON.stringify(data.jobs!.slice(0, 30))); } catch {}
+      } else {
+        toast.info("No jobs found — try using Search Fresh instead.");
+      }
+    } catch {
+      toast.error("Auto-search failed. Try the Search Fresh tab.");
+    } finally {
+      setAutoSearching(false);
+    }
+  }
 
   async function loadSaved() {
     if (savedLoaded) return;
@@ -195,7 +220,11 @@ function JobPicker({ resumeText, onSelect, selected }: {
           <button
             key={t.id}
             type="button"
-            onClick={() => { setJobTab(t.id); if (t.id === "saved") loadSaved(); }}
+            onClick={() => {
+              setJobTab(t.id);
+              if (t.id === "saved") loadSaved();
+              if (t.id === "findjobs" && cachedJobs.length === 0 && resumeText.trim()) handleAutoSearch();
+            }}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors flex-1 justify-center whitespace-nowrap
               ${jobTab === t.id ? "bg-background text-foreground border-b-2 border-primary" : "text-muted-foreground hover:text-foreground"}`}
           >
@@ -206,19 +235,32 @@ function JobPicker({ resumeText, onSelect, selected }: {
 
       {jobTab === "findjobs" && (
         <div className="p-3 max-h-72 overflow-y-auto">
-          {cachedJobs.length === 0 ? (
+          {autoSearching ? (
             <div className="py-8 text-center text-muted-foreground">
+              <Loader2 className="h-8 w-8 mx-auto mb-2 animate-spin text-primary opacity-60" />
+              <p className="text-sm font-medium">Finding relevant jobs for your resume…</p>
+              <p className="text-xs mt-1 opacity-70">This usually takes 10–20 seconds</p>
+            </div>
+          ) : cachedJobs.length === 0 ? (
+            <div className="py-8 text-center text-muted-foreground space-y-3">
               <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-30" />
-              <p className="text-sm">No FindJobsAI results yet.</p>
-              <p className="text-xs mt-1">Use <strong>FindJobsAI</strong> to search for jobs, then come back here. Or use Search Fresh tab.</p>
+              <p className="text-sm font-medium">No FindJobsAI results yet.</p>
+              <p className="text-xs">{resumeText.trim() ? "Paste your resume first, then switch to this tab to auto-find jobs." : "Add your resume above and come back here to auto-find relevant jobs."}</p>
+              {resumeText.trim() && (
+                <button type="button" onClick={handleAutoSearch}
+                  className="mx-auto flex items-center gap-1.5 text-xs bg-primary text-primary-foreground px-3 py-1.5 rounded-md hover:bg-primary/90 transition-colors">
+                  <Sparkles className="h-3.5 w-3.5" />Run FindJobsAI Now
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between mb-1">
-                <p className="text-xs text-muted-foreground">{cachedJobs.length} jobs from last FindJobsAI search</p>
-                <button type="button" onClick={() => {
-                  try { const raw = localStorage.getItem("findJobsAI_results"); if (raw) setCachedJobs(JSON.parse(raw)); } catch {}
-                }} className="text-xs text-primary underline flex items-center gap-1"><RefreshCw className="h-3 w-3" />Refresh</button>
+                <p className="text-xs text-muted-foreground">{cachedJobs.length} jobs from FindJobsAI</p>
+                <button type="button" onClick={handleAutoSearch} disabled={autoSearching}
+                  className="text-xs text-primary underline flex items-center gap-1 disabled:opacity-50">
+                  <RefreshCw className="h-3 w-3" />Refresh
+                </button>
               </div>
               {cachedJobs.map((job, i) => (
                 <JobCard key={i} job={job} onSelect={() => onSelect({ title: job.title, company: job.company, description: job.description, location: job.location, source: job.source, url: job.url })} />
@@ -343,13 +385,17 @@ export default function Skills() {
         error?: string;
       };
       if (!res.ok) throw new Error(data.error ?? "Analysis failed");
+      const missingSkills = data.missingSkills ?? [];
       setAnalysis({
         overallScore:    data.matchScore ?? data.overallScore ?? 0,
         currentSkills:   data.currentSkills ?? [],
-        missingSkills:   data.missingSkills ?? [],
+        missingSkills,
         requiredSkills:  data.requiredSkills ?? [],
         recommendations: data.recommendations ?? [],
       });
+      if (missingSkills.length > 0) {
+        handleGetResources(missingSkills);
+      }
     } catch (e: any) {
       toast.error(e.message ?? "Analysis failed");
     } finally {
@@ -357,15 +403,16 @@ export default function Skills() {
     }
   }
 
-  async function handleGetResources() {
-    if (!analysis?.missingSkills?.length) return;
+  async function handleGetResources(skillsOverride?: string[]) {
+    const skills = skillsOverride ?? analysis?.missingSkills;
+    if (!skills?.length) return;
     setResourcesLoading(true);
     setResourcesError("");
     try {
       const res = await fetch(`${API}/api/ai/skill-resources`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ skills: analysis.missingSkills }),
+        body: JSON.stringify({ skills }),
       });
       const data = await res.json() as { resources?: SkillResources[]; error?: string };
       if (!res.ok) throw new Error(data.error ?? "Failed to get resources");
@@ -640,17 +687,14 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
                     </CardTitle>
                     <CardDescription>Skills you need to develop for this role</CardDescription>
                   </div>
-                  {skillResources.length === 0 && (
-                    <Button onClick={handleGetResources} disabled={resourcesLoading} variant="outline" size="sm" className="gap-2">
-                      {resourcesLoading
-                        ? <><Wand2 className="h-3.5 w-3.5 animate-spin" />Finding resources…</>
-                        : <><BookOpen className="h-3.5 w-3.5" />Get Learning Resources</>
-                      }
-                    </Button>
+                  {resourcesLoading && (
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />Finding resources…
+                    </span>
                   )}
-                  {skillResources.length > 0 && (
-                    <Button onClick={handleGetResources} disabled={resourcesLoading} variant="ghost" size="sm" className="gap-2 text-muted-foreground">
-                      <Wand2 className="h-3.5 w-3.5" />Refresh Resources
+                  {skillResources.length > 0 && !resourcesLoading && (
+                    <Button onClick={() => handleGetResources()} disabled={resourcesLoading} variant="ghost" size="sm" className="gap-2 text-muted-foreground">
+                      <RefreshCw className="h-3.5 w-3.5" />Refresh
                     </Button>
                   )}
                 </div>
@@ -664,13 +708,14 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
                       <div key={i} className="flex items-center gap-3 p-3 rounded-md bg-red-50 dark:bg-red-950/20">
                         <XCircle className="h-4 w-4 text-red-500 shrink-0" />
                         <span className="font-medium text-sm">{skill}</span>
-                        {resourcesLoading && <span className="ml-auto text-xs text-muted-foreground animate-pulse">Loading…</span>}
+                        {resourcesLoading && <span className="ml-auto text-xs text-muted-foreground animate-pulse">Finding resources…</span>}
                       </div>
                     ))}
-                    {!resourcesLoading && (
-                      <p className="text-xs text-muted-foreground pt-1 text-center">
-                        Click <strong>Get Learning Resources</strong> to get curated tutorials, courses, and docs for each missing skill.
-                      </p>
+                    {!resourcesLoading && resourcesError && (
+                      <div className="flex items-center justify-center gap-2 pt-1">
+                        <p className="text-xs text-muted-foreground">{resourcesError}</p>
+                        <button type="button" onClick={() => handleGetResources()} className="text-xs text-primary underline">Retry</button>
+                      </div>
                     )}
                   </div>
                 ) : (
@@ -695,10 +740,14 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
                             <div className="border-t bg-muted/10 px-4 py-3 space-y-2">
                               {sr.items.map((item, i) => {
                                 const typeIcon =
-                                  item.type === "video" ? <Youtube className="h-3.5 w-3.5" /> :
-                                  item.type === "course" ? <GraduationCap className="h-3.5 w-3.5" /> :
+                                  item.type === "video"         ? <Youtube className="h-3.5 w-3.5" /> :
+                                  item.type === "course"        ? <GraduationCap className="h-3.5 w-3.5" /> :
+                                  item.type === "certification" ? <Award className="h-3.5 w-3.5" /> :
+                                  item.type === "e-learning"    ? <Globe className="h-3.5 w-3.5" /> :
                                   item.type === "documentation" ? <FileCode className="h-3.5 w-3.5" /> :
-                                  item.type === "practice" ? <PlayCircle className="h-3.5 w-3.5" /> :
+                                  item.type === "standard"      ? <Shield className="h-3.5 w-3.5" /> :
+                                  item.type === "practice"      ? <PlayCircle className="h-3.5 w-3.5" /> :
+                                  item.type === "tutorial"      ? <FileText className="h-3.5 w-3.5" /> :
                                   <BookOpen className="h-3.5 w-3.5" />;
 
                                 const difficultyColor =

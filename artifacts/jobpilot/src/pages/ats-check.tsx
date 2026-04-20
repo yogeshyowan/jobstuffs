@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CheckCircle2, XCircle, AlertCircle, ChevronDown, ChevronUp,
-  Zap, FileText, Search, Award, ShieldCheck,
+  Zap, FileText, Search, Award, TrendingUp, ShieldCheck,
   Tag, Lightbulb, Star, ArrowRight, Loader2, RotateCcw,
   Sparkles, MapPin, Briefcase, RefreshCw,
 } from "lucide-react";

@@ -31,6 +31,13 @@ import AutoApply from "@/pages/auto-apply";
 import LoopApply from "@/pages/loop-apply";
 import AutofillProfile from "@/pages/autofill-profile";
 import ATSCheck from "@/pages/ats-check";
+import RecruiterVideoInterview from "@/pages/recruiter-video-interview";
+import RecruiterAssess from "@/pages/recruiter-assess";
+import RecruiterSource from "@/pages/recruiter-source";
+import RecruiterBooleanSearch from "@/pages/recruiter-boolean-search";
+import RecruiterChat from "@/pages/recruiter-chat";
+import RecruiterTalentAnalytics from "@/pages/recruiter-talent-analytics";
+import RecruiterWorkforcePlan from "@/pages/recruiter-workforce-plan";
 
 const queryClient = new QueryClient();
 
@@ -63,6 +70,13 @@ function Router() {
             <Route path="/loop-apply" component={LoopApply} />
             <Route path="/autofill-profile" component={AutofillProfile} />
             <Route path="/ats-check" component={ATSCheck} />
+            <Route path="/recruiter/video-interview" component={RecruiterVideoInterview} />
+            <Route path="/recruiter/assess" component={RecruiterAssess} />
+            <Route path="/recruiter/source" component={RecruiterSource} />
+            <Route path="/recruiter/boolean-search" component={RecruiterBooleanSearch} />
+            <Route path="/recruiter/chat" component={RecruiterChat} />
+            <Route path="/recruiter/talent-analytics" component={RecruiterTalentAnalytics} />
+            <Route path="/recruiter/workforce-plan" component={RecruiterWorkforcePlan} />
             <Route component={NotFound} />
           </Switch>
         </Layout>

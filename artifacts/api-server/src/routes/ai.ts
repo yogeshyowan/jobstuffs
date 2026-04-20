@@ -806,6 +806,8 @@ router.post("/ai/interview-faq", async (req, res): Promise<void> => {
     recommendations = [],
     jobTitle = "the role",
     company = "",
+    resumeText = "",
+    jdText = "",
   } = req.body as {
     missingSkills?: string[];
     currentSkills?: string[];
@@ -813,24 +815,35 @@ router.post("/ai/interview-faq", async (req, res): Promise<void> => {
     recommendations?: string[];
     jobTitle?: string;
     company?: string;
+    resumeText?: string;
+    jdText?: string;
   };
 
   const jobLabel = company ? `${jobTitle} at ${company}` : jobTitle;
 
   const completion = await openai.chat.completions.create({
     model: "gpt-4.1",
-    max_completion_tokens: 2000,
+    max_completion_tokens: 3500,
     response_format: { type: "json_object" },
     messages: [
       {
         role: "system",
-        content: `You are an expert interview coach. Generate a set of realistic interview Q&As tailored to a candidate's specific skill gaps for a job role.
+        content: `You are an expert interview coach. Generate two distinct sets of interview Q&As for a candidate applying for a role.
 
 Return ONLY valid JSON in this exact shape:
 {
-  "faqs": [
+  "generalFaqs": [
     {
-      "category": "Skill Gap" | "Strength" | "Behavioral" | "Situational",
+      "category": "Strength" | "Behavioral" | "Situational" | "Role-Specific",
+      "question": "...",
+      "suggestedAnswer": "...",
+      "tip": "..."
+    }
+  ],
+  "skillGapFaqs": [
+    {
+      "category": "Skill Gap",
+      "skill": "the specific missing skill this question targets",
       "question": "...",
       "suggestedAnswer": "...",
       "tip": "..."
@@ -838,39 +851,53 @@ Return ONLY valid JSON in this exact shape:
   ]
 }
 
-Rules:
-- Generate 10-14 questions total
-- At least 4 must target specific MISSING skills (category "Skill Gap") — ask how they'd close the gap or handle tasks requiring that skill
-- At least 3 must highlight their CURRENT strong skills (category "Strength")
-- 2-3 behavioral questions (STAR format) about real situations from their experience
-- 1-2 situational questions relevant to the role
-- suggestedAnswer: 3-6 sentence model answer — honest, confident, specific; for gap questions, acknowledge the gap but pivot to learning plan
-- tip: one short coaching tip for this question (max 20 words)
-- Do NOT include generic questions like "Tell me about yourself" unless rephrased to be highly specific to the role`
+SET 1 — generalFaqs (8-10 questions): General interview prep based on the JD and the candidate's resume/skills.
+- Role-specific technical questions drawn directly from the JD requirements
+- Questions that let the candidate showcase their CURRENT strongest skills and experience
+- 2-3 STAR-format behavioral questions based on their background
+- 1-2 situational/scenario questions for this specific role
+- Do NOT focus on gaps here — this set is about what they bring to the table
+- suggestedAnswer: 3-5 sentences, confident, specific, grounded in their background
+
+SET 2 — skillGapFaqs (one question per missing skill, max 8):
+- Each question targets ONE specific missing/gap skill only
+- Ask how they'd handle a task or situation requiring that exact skill
+- suggestedAnswer: honest, acknowledge the gap, pivot to learning plan + transferable skills
+- Include the exact skill name in the "skill" field
+- tip: one actionable coaching tip (max 20 words)
+
+Rules for both sets:
+- Avoid generic openers like "Tell me about yourself"
+- Questions must be role-specific and realistic — something an actual interviewer would ask
+- suggestedAnswer must be practical, not waffle`
       },
       {
         role: "user",
         content: `Role: ${jobLabel}
 
-Missing skills (gaps to address): ${missingSkills.join(", ") || "none identified"}
-Current skills (strengths to highlight): ${currentSkills.slice(0, 20).join(", ") || "various"}
+Missing skills (GAPS — each needs its own Skill Gap FAQ question): ${missingSkills.join(", ") || "none identified"}
+Candidate's current skills (use for General FAQ strengths): ${currentSkills.slice(0, 20).join(", ") || "various"}
 Required skills for role: ${requiredSkills.slice(0, 15).join(", ") || "various"}
-Recommendations: ${recommendations.join("; ") || "none"}
+Recommendations: ${recommendations.slice(0, 5).join("; ") || "none"}
+${resumeText ? `\nResume snippet:\n${resumeText.slice(0, 1500)}` : ""}
+${jdText ? `\nJob Description snippet:\n${jdText.slice(0, 1500)}` : ""}
 
-Generate the interview FAQ now.`
+Generate both FAQ sets now.`
       }
     ]
   });
 
-  let faqs: unknown[] = [];
+  let generalFaqs: unknown[] = [];
+  let skillGapFaqs: unknown[] = [];
   try {
     const parsed = JSON.parse(completion.choices[0]?.message?.content ?? "{}");
-    faqs = Array.isArray(parsed.faqs) ? parsed.faqs : [];
+    generalFaqs  = Array.isArray(parsed.generalFaqs)  ? parsed.generalFaqs  : [];
+    skillGapFaqs = Array.isArray(parsed.skillGapFaqs) ? parsed.skillGapFaqs : [];
   } catch {
-    faqs = [];
+    generalFaqs = []; skillGapFaqs = [];
   }
 
-  res.json({ faqs });
+  res.json({ generalFaqs, skillGapFaqs, faqs: generalFaqs });
 });
 
 router.post("/ai/generate-resume", async (req, res): Promise<void> => {

@@ -33,10 +33,11 @@ interface SkillResources {
 }
 
 type FaqItem = {
-  category: "Skill Gap" | "Strength" | "Behavioral" | "Situational";
+  category: "Skill Gap" | "Strength" | "Behavioral" | "Situational" | "Role-Specific";
   question: string;
   suggestedAnswer: string;
   tip: string;
+  skill?: string;
 };
 
 interface AnalysisResult {
@@ -81,10 +82,11 @@ interface SavedJob {
 type JobTab = "findjobs" | "saved" | "search";
 
 const CATEGORY_META: Record<FaqItem["category"], { color: string; icon: React.ReactNode }> = {
-  "Skill Gap":  { color: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",      icon: <Brain className="h-3 w-3" /> },
-  "Strength":   { color: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300", icon: <Star className="h-3 w-3" /> },
-  "Behavioral": { color: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",   icon: <Layers className="h-3 w-3" /> },
-  "Situational":{ color: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300", icon: <Lightbulb className="h-3 w-3" /> },
+  "Skill Gap":     { color: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",        icon: <Brain className="h-3 w-3" /> },
+  "Strength":      { color: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300", icon: <Star className="h-3 w-3" /> },
+  "Behavioral":    { color: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",    icon: <Layers className="h-3 w-3" /> },
+  "Situational":   { color: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300", icon: <Lightbulb className="h-3 w-3" /> },
+  "Role-Specific": { color: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300", icon: <Briefcase className="h-3 w-3" /> },
 };
 
 function JobCard({ job, onSelect }: { job: PickedJob; onSelect: () => void }) {
@@ -345,6 +347,8 @@ export default function Skills() {
   const [resumeText, setResumeText]           = useState("");
   const [selectedJobObj, setSelectedJobObj]   = useState<PickedJob | null>(null);
   const [faqs, setFaqs]                       = useState<FaqItem[]>([]);
+  const [skillGapFaqs, setSkillGapFaqs]       = useState<FaqItem[]>([]);
+  const [faqTab, setFaqTab]                   = useState<"general" | "skillgap">("general");
   const [faqLoading, setFaqLoading]           = useState(false);
   const [faqError, setFaqError]               = useState("");
   const [expandedIdx, setExpandedIdx]         = useState<number | null>(null);
@@ -429,6 +433,8 @@ export default function Skills() {
     if (!analysis) return;
     setFaqLoading(true);
     setFaqError("");
+    setFaqs([]);
+    setSkillGapFaqs([]);
     try {
       const res = await fetch(`${API}/api/ai/interview-faq`, {
         method: "POST",
@@ -440,12 +446,16 @@ export default function Skills() {
           recommendations: analysis.recommendations,
           jobTitle:        selectedJobObj?.title ?? "the role",
           company:         selectedJobObj?.company ?? "",
+          resumeText:      resumeText.slice(0, 1500),
+          jdText:          (selectedJobObj?.description ?? "").slice(0, 1500),
         }),
       });
-      const data = await res.json();
+      const data = await res.json() as { generalFaqs?: FaqItem[]; skillGapFaqs?: FaqItem[]; faqs?: FaqItem[]; error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to generate FAQ");
-      setFaqs(data.faqs ?? []);
+      setFaqs(data.generalFaqs ?? data.faqs ?? []);
+      setSkillGapFaqs(data.skillGapFaqs ?? []);
       setExpandedIdx(null);
+      setFaqTab("general");
     } catch (e: unknown) {
       setFaqError(e instanceof Error ? e.message : "Unknown error");
     } finally {
@@ -487,22 +497,32 @@ export default function Skills() {
   }
 
   function formatFaqText(): string {
-    if (!faqs.length) return "";
+    const allFaqs = [...faqs, ...skillGapFaqs];
+    if (!allFaqs.length) return "";
     const job = selectedJobObj ? `${selectedJobObj.title} — ${selectedJobObj.company}` : "Selected Job";
     const lines = [
       "INTERVIEW PREPARATION FAQ",
       `Role: ${job}`,
       `Generated: ${new Date().toLocaleDateString()}`,
       "",
-      "─────────────────────────────────────────",
-      "",
     ];
-    faqs.forEach((f, i) => {
-      lines.push(`Q${i + 1} [${f.category}]: ${f.question}`, "",
-        "SUGGESTED ANSWER:", f.suggestedAnswer, "",
-        `TIP: ${f.tip}`, "",
-        "─────────────────────────────────────────", "");
-    });
+    if (faqs.length) {
+      lines.push("═════════════════════════════════════════", "SECTION 1 — GENERAL INTERVIEW FAQ", "═════════════════════════════════════════", "");
+      faqs.forEach((f, i) => {
+        lines.push(`Q${i + 1} [${f.category}]: ${f.question}`, "",
+          "SUGGESTED ANSWER:", f.suggestedAnswer, "",
+          `TIP: ${f.tip}`, "", "─────────────────────────────────────────", "");
+      });
+    }
+    if (skillGapFaqs.length) {
+      lines.push("═════════════════════════════════════════", "SECTION 2 — SKILL GAP FAQ", "═════════════════════════════════════════", "");
+      skillGapFaqs.forEach((f, i) => {
+        const skillLabel = f.skill ? ` [${f.skill}]` : "";
+        lines.push(`Q${i + 1}${skillLabel}: ${f.question}`, "",
+          "SUGGESTED ANSWER:", f.suggestedAnswer, "",
+          `TIP: ${f.tip}`, "", "─────────────────────────────────────────", "");
+      });
+    }
     return lines.join("\n");
   }
 
@@ -817,15 +837,15 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
                     Interview Preparation FAQ
                   </CardTitle>
                   <CardDescription className="mt-1">
-                    AI-generated Q&amp;As tailored to your exact skill gaps and strengths for this role
+                    AI-generated Q&amp;As — general prep for the role plus targeted gap questions
                   </CardDescription>
                 </div>
-                {faqs.length > 0 && (
+                {(faqs.length > 0 || skillGapFaqs.length > 0) && (
                   <div className="flex flex-wrap gap-1.5">
                     <Button variant="ghost" size="sm" className="gap-1.5 h-8"
                       onClick={() => copyText(formatFaqText(), setCopiedFaq)}>
                       {copiedFaq ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                      {copiedFaq ? "Copied!" : "Copy FAQ"}
+                      {copiedFaq ? "Copied!" : "Copy All"}
                     </Button>
                     <Button variant="outline" size="sm" className="gap-1.5 h-8"
                       onClick={() => downloadWord(formatFaqText(), "Interview_FAQ")}>
@@ -840,11 +860,11 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
               </div>
             </CardHeader>
             <CardContent>
-              {faqs.length === 0 && !faqLoading && (
+              {faqs.length === 0 && skillGapFaqs.length === 0 && !faqLoading && (
                 <div className="text-center py-6 space-y-3">
                   <MessageSquareText className="h-10 w-10 mx-auto text-muted-foreground opacity-30" />
                   <p className="text-sm text-muted-foreground">
-                    Generate a personalized interview prep guide based on your skill gaps and strengths
+                    Generate two sets of personalized Q&amp;As — general role prep and skill-gap focused questions
                   </p>
                   <Button onClick={handleGenerateFAQ} className="gap-2">
                     <Wand2 className="h-4 w-4" />
@@ -857,63 +877,105 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
               {faqLoading && (
                 <div className="text-center py-8 space-y-2">
                   <Wand2 className="h-8 w-8 mx-auto text-primary animate-spin" />
-                  <p className="text-sm text-muted-foreground">Crafting your interview prep guide…</p>
+                  <p className="text-sm text-muted-foreground">Crafting two sets of interview Q&amp;As…</p>
                 </div>
               )}
 
-              {faqs.length > 0 && !faqLoading && (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap gap-2 pb-2 border-b">
-                    {(Object.keys(CATEGORY_META) as FaqItem["category"][]).map(cat => (
-                      <span key={cat} className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${CATEGORY_META[cat].color}`}>
-                        {CATEGORY_META[cat].icon}{cat}
-                      </span>
-                    ))}
-                  </div>
-
-                  {faqs.map((faq, i) => {
-                    const meta = CATEGORY_META[faq.category] ?? CATEGORY_META["Behavioral"];
-                    const isOpen = expandedIdx === i;
-                    return (
-                      <div key={i} className="border rounded-lg overflow-hidden">
-                        <button
-                          className="w-full text-left p-4 flex items-start gap-3 hover:bg-muted/40 transition-colors"
-                          onClick={() => setExpandedIdx(isOpen ? null : i)}
-                        >
-                          <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full shrink-0 mt-0.5 ${meta.color}`}>
-                            {meta.icon}{faq.category}
+              {(faqs.length > 0 || skillGapFaqs.length > 0) && !faqLoading && (() => {
+                const activeFaqs = faqTab === "general" ? faqs : skillGapFaqs;
+                return (
+                  <div className="space-y-3">
+                    {/* Tab switcher */}
+                    <div className="flex gap-0 border rounded-lg overflow-hidden w-fit">
+                      <button
+                        onClick={() => { setFaqTab("general"); setExpandedIdx(null); }}
+                        className={`px-4 py-2 text-sm font-medium flex items-center gap-1.5 transition-colors ${
+                          faqTab === "general"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-background hover:bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        <MessageSquareText className="h-3.5 w-3.5" />
+                        General FAQ
+                        {faqs.length > 0 && (
+                          <span className={`ml-1 text-xs rounded-full px-1.5 py-0.5 font-semibold ${faqTab === "general" ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted-foreground/20"}`}>
+                            {faqs.length}
                           </span>
-                          <span className="font-medium text-sm flex-1">{faq.question}</span>
-                          {isOpen
-                            ? <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                            : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />}
-                        </button>
-                        {isOpen && (
-                          <div className="px-4 pb-4 space-y-3 border-t bg-muted/20">
-                            <div className="pt-3">
-                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Suggested Answer</p>
-                              <p className="text-sm leading-relaxed">{faq.suggestedAnswer}</p>
-                            </div>
-                            {faq.tip && (
-                              <div className="flex items-start gap-2 text-xs text-primary bg-primary/5 border border-primary/10 rounded-md px-3 py-2">
-                                <Lightbulb className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                                <span><strong>Tip:</strong> {faq.tip}</span>
-                              </div>
-                            )}
-                          </div>
                         )}
-                      </div>
-                    );
-                  })}
+                      </button>
+                      <button
+                        onClick={() => { setFaqTab("skillgap"); setExpandedIdx(null); }}
+                        className={`px-4 py-2 text-sm font-medium flex items-center gap-1.5 transition-colors border-l ${
+                          faqTab === "skillgap"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-background hover:bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        <Brain className="h-3.5 w-3.5" />
+                        Skill Gap FAQ
+                        {skillGapFaqs.length > 0 && (
+                          <span className={`ml-1 text-xs rounded-full px-1.5 py-0.5 font-semibold ${faqTab === "skillgap" ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted-foreground/20"}`}>
+                            {skillGapFaqs.length}
+                          </span>
+                        )}
+                      </button>
+                    </div>
 
-                  <div className="pt-2 flex justify-end">
-                    <Button variant="outline" size="sm" onClick={handleGenerateFAQ} className="gap-2">
-                      <Wand2 className="h-4 w-4" />
-                      Regenerate FAQ
-                    </Button>
+                    {/* Tab description */}
+                    <p className="text-xs text-muted-foreground pb-1 border-b">
+                      {faqTab === "general"
+                        ? "General interview questions based on the job description and your resume — role fit, strengths, behavioral, and situational."
+                        : "Targeted questions for each identified skill gap — how to address missing skills and turn gaps into learning opportunities."}
+                    </p>
+
+                    {/* FAQ items */}
+                    {activeFaqs.length === 0 ? (
+                      <p className="text-sm text-muted-foreground text-center py-4">No questions in this section.</p>
+                    ) : activeFaqs.map((faq, i) => {
+                      const meta = CATEGORY_META[faq.category] ?? CATEGORY_META["Behavioral"];
+                      const isOpen = expandedIdx === i;
+                      return (
+                        <div key={i} className="border rounded-lg overflow-hidden">
+                          <button
+                            className="w-full text-left p-4 flex items-start gap-3 hover:bg-muted/40 transition-colors"
+                            onClick={() => setExpandedIdx(isOpen ? null : i)}
+                          >
+                            <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full shrink-0 mt-0.5 ${meta.color}`}>
+                              {meta.icon}
+                              {faqTab === "skillgap" && faq.skill ? faq.skill : faq.category}
+                            </span>
+                            <span className="font-medium text-sm flex-1">{faq.question}</span>
+                            {isOpen
+                              ? <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                              : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />}
+                          </button>
+                          {isOpen && (
+                            <div className="px-4 pb-4 space-y-3 border-t bg-muted/20">
+                              <div className="pt-3">
+                                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Suggested Answer</p>
+                                <p className="text-sm leading-relaxed">{faq.suggestedAnswer}</p>
+                              </div>
+                              {faq.tip && (
+                                <div className="flex items-start gap-2 text-xs text-primary bg-primary/5 border border-primary/10 rounded-md px-3 py-2">
+                                  <Lightbulb className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                                  <span><strong>Tip:</strong> {faq.tip}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    <div className="pt-2 flex justify-end">
+                      <Button variant="outline" size="sm" onClick={handleGenerateFAQ} className="gap-2">
+                        <Wand2 className="h-4 w-4" />
+                        Regenerate Both
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </CardContent>
           </Card>
         </div>

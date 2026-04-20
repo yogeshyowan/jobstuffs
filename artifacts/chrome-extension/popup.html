@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobstuffsAI AutoApply</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div id="app">
+
+    <div class="header">
+      <div class="logo">
+        <svg width="24" height="24" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="48" height="48" rx="10" fill="#2563EB"/>
+          <path d="M19 22L23 26L29 20" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="logo-text">JobstuffsAI</span>
+      </div>
+      <div id="status-dot" class="status-dot disconnected" title="Not connected"></div>
+    </div>
+
+    <div id="view-login" class="view">
+      <p class="hint">Sign in to your JobstuffsAI account to enable auto-fill on job portals.</p>
+      <div class="field">
+        <label>Email</label>
+        <input type="email" id="login-email" placeholder="you@email.com" />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="login-password" placeholder="••••••••" />
+      </div>
+      <div id="login-error" class="error-msg"></div>
+      <button id="btn-login" class="btn-primary">Sign In</button>
+      <p class="hint center"><a href="https://jobstuffs.site/register" target="_blank">Create account</a></p>
+    </div>
+
+    <div id="view-main" class="view hidden">
+      <div class="user-card">
+        <div class="user-info">
+          <div class="avatar" id="user-avatar">J</div>
+          <div>
+            <div class="user-name" id="user-name">Loading…</div>
+            <div class="user-email" id="user-email"></div>
+          </div>
+        </div>
+        <button id="btn-logout" class="btn-ghost">Sign out</button>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-label">Auto-fill on job portals</div>
+          <div class="toggle-sub">Inject fill button on supported sites</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="toggle-autofill" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-num" id="stat-filled">0</div>
+          <div class="stat-label">Forms filled</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num" id="stat-qa">0</div>
+          <div class="stat-label">Q&amp;A saved</div>
+        </div>
+        <div class="stat">
+          <div class="stat-num" id="stat-applied">0</div>
+          <div class="stat-label">Applied</div>
+        </div>
+      </div>
+
+      <div class="section-title">Current page</div>
+      <div id="page-status" class="page-status unsupported">
+        Not a job application page
+      </div>
+
+      <div class="actions">
+        <button id="btn-fill-now" class="btn-primary" disabled>Fill this page now</button>
+        <a href="https://jobstuffs.site/autofill-profile" target="_blank" class="btn-ghost btn-block">Edit AutoFill Profile →</a>
+        <a href="https://jobstuffs.site/auto-apply" target="_blank" class="btn-ghost btn-block">Q&amp;A Bank →</a>
+      </div>
+    </div>
+
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

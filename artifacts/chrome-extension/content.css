@@ -1,0 +1,26 @@
+#jsa-float-btn {
+  position: fixed !important;
+  bottom: 24px !important;
+  right: 24px !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: #2563eb !important;
+  color: white !important;
+  border: none !important;
+  border-radius: 28px !important;
+  padding: 10px 18px !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  box-shadow: 0 4px 20px rgba(37, 99, 235, 0.4) !important;
+  transition: transform 0.15s, box-shadow 0.15s !important;
+  user-select: none !important;
+}
+
+#jsa-float-btn:hover {
+  transform: scale(1.05) !important;
+  box-shadow: 0 6px 24px rgba(37, 99, 235, 0.55) !important;
+}

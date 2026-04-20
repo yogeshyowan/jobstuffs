@@ -29,6 +29,7 @@ import Contact from "@/pages/contact";
 import Testimonials from "@/pages/testimonials";
 import AutoApply from "@/pages/auto-apply";
 import LoopApply from "@/pages/loop-apply";
+import AutofillProfile from "@/pages/autofill-profile";
 
 const queryClient = new QueryClient();
 
@@ -59,6 +60,7 @@ function Router() {
             <Route path="/testimonials" component={Testimonials} />
             <Route path="/auto-apply" component={AutoApply} />
             <Route path="/loop-apply" component={LoopApply} />
+            <Route path="/autofill-profile" component={AutofillProfile} />
             <Route component={NotFound} />
           </Switch>
         </Layout>

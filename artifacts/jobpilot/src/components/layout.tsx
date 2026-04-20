@@ -17,6 +17,7 @@ import {
   User,
   Zap,
   RefreshCw,
+  Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { href: "/ai-search",        label: "FindJobsAI",        icon: Sparkles,         highlight: true },
   { href: "/auto-apply",       label: "AutoApplyAI",       icon: Zap,               highlight: true },
   { href: "/loop-apply",       label: "LoopApplyAI",       icon: RefreshCw,         highlight: true },
+  { href: "/autofill-profile", label: "AutoFill Profile",  icon: Package },
   { href: "/jobs",             label: "FindCandidatesAI",  icon: UserSearch,        highlight: true },
   { href: "/skills",           label: "FindSkillGapsAI",   icon: Brain,             highlight: true },
   { href: "/resume-adjust",    label: "ResumeAdjustAI",    icon: Wand2,             highlight: true },

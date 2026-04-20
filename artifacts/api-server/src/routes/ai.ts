@@ -1087,4 +1087,131 @@ Examples of REAL URLs:
   }
 });
 
+// ─── ATS Resume Checker ───────────────────────────────────────────────────────
+router.post("/ai/ats-check", async (req, res): Promise<void> => {
+  const { resumeText, jobDescription, targetRole } = req.body;
+  if (!resumeText || resumeText.trim().length < 50) {
+    res.status(400).json({ error: "Please provide a resume with at least 50 characters." });
+    return;
+  }
+
+  try {
+    const hasJD = !!(jobDescription && jobDescription.trim().length > 30);
+
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: `You are an expert ATS (Applicant Tracking System) analyst and resume coach. Analyze the provided resume and return a comprehensive ATS compatibility report.
+
+Return ONLY valid JSON with this exact structure:
+{
+  "overallScore": number (0-100),
+  "categoryScores": {
+    "content": number (0-25),
+    "format": number (0-25),
+    "keywords": number (0-25),
+    "bestPractices": number (0-25)
+  },
+  "checklist": [
+    {
+      "id": "unique_id",
+      "label": "Human-readable check name",
+      "pass": boolean,
+      "category": "content" | "format" | "keywords" | "bestPractices",
+      "fix": "string - only if pass is false, specific actionable fix instruction",
+      "impact": "high" | "medium" | "low"
+    }
+  ],
+  "keywordsFound": ["keyword1", "keyword2"],
+  "keywordsMissing": ["keyword1", "keyword2"],
+  "strengths": ["strength1", "strength2", "strength3"],
+  "improvements": [
+    { "title": "Short action title", "description": "Detailed explanation of what to fix and how", "impact": "high" | "medium" | "low" }
+  ],
+  "summary": "2-3 sentence overall assessment of the resume's ATS readiness"
+}
+
+SCORING RUBRIC:
+
+**Content (0-25):**
+- Has email contact: 2pts
+- Has phone number: 2pts
+- Has location: 1pt
+- Professional summary present: 3pts
+- Work experience section present: 4pts
+- Education section present: 2pts
+- Skills section present: 2pts
+- Uses action verbs (led, developed, built, increased, managed): 3pts
+- Has quantified achievements (%, numbers, $, metrics): 4pts
+- No personal pronouns (I, me, my, we): 2pts
+
+**Format (0-25):**
+- Standard section headers used (not creative/unusual names): 3pts
+- Consistent date format throughout: 2pts
+- Reverse chronological order: 3pts
+- Bullet points used for experience/achievements: 3pts
+- Appropriate resume length (not too sparse, not 5+ pages): 4pts
+- No obvious tables or multi-column layout indicators: 3pts
+- Clear visual hierarchy (contact → summary → experience → education → skills): 4pts
+- No excessive symbols or decorative elements: 3pts
+
+**Keywords (0-25):**
+${hasJD
+  ? `- You have a job description. Calculate keyword match: count how many important keywords/skills from the JD appear in the resume. Score = (matched/total) * 25. Be generous — partial matches count (e.g. "React.js" matches "React").\n- keywordsFound = skills/keywords from JD found in resume\n- keywordsMissing = important skills/keywords from JD NOT in resume`
+  : `- No job description provided. Score based on resume having a solid skills section, industry keywords, and technical/domain-specific terms. Max 18/25 without a JD.\n- keywordsFound = skills/keywords you found in the resume\n- keywordsMissing = common keywords that seem missing given the apparent industry/role`}
+
+**Best Practices (0-25):**
+- Professional email address: 2pts
+- LinkedIn URL included: 2pts
+- GitHub/Portfolio URL (if tech/creative): 2pts  
+- Each job has start/end dates: 3pts
+- Certifications or awards mentioned (if applicable): 2pts
+- No first-person pronouns used: 2pts
+- Achievements focused over generic duties: 4pts
+- No obvious spelling/grammar issues: 4pts
+- Resume targeted to a specific role/industry: 4pts
+
+overallScore = sum of all four category scores.
+Include 20-25 checklist items covering all categories.
+keywordsFound and keywordsMissing should be arrays of 5-15 items each.
+improvements: provide 5-8 specific, actionable improvement items ordered by impact.
+strengths: provide 3-6 specific things the resume does well.`,
+        },
+        {
+          role: "user",
+          content: `Analyze this resume for ATS compatibility:
+
+RESUME:
+${resumeText}
+
+${hasJD ? `JOB DESCRIPTION:\n${jobDescription}` : ""}
+${targetRole ? `TARGET ROLE: ${targetRole}` : ""}
+
+Provide the complete ATS analysis JSON.`,
+        },
+      ],
+    });
+
+    const raw = completion.choices[0]?.message?.content ?? "{}";
+    const parsed = JSON.parse(raw);
+
+    res.json({
+      overallScore: parsed.overallScore ?? 0,
+      categoryScores: parsed.categoryScores ?? { content: 0, format: 0, keywords: 0, bestPractices: 0 },
+      checklist: parsed.checklist ?? [],
+      keywordsFound: parsed.keywordsFound ?? [],
+      keywordsMissing: parsed.keywordsMissing ?? [],
+      strengths: parsed.strengths ?? [],
+      improvements: parsed.improvements ?? [],
+      summary: parsed.summary ?? "",
+    });
+  } catch (err) {
+    console.error("ats-check error:", err);
+    res.status(500).json({ error: "Failed to analyze resume. Please try again." });
+  }
+});
+
 export default router;

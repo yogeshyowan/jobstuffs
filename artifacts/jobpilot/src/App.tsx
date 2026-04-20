@@ -30,6 +30,7 @@ import Testimonials from "@/pages/testimonials";
 import AutoApply from "@/pages/auto-apply";
 import LoopApply from "@/pages/loop-apply";
 import AutofillProfile from "@/pages/autofill-profile";
+import ATSCheck from "@/pages/ats-check";
 
 const queryClient = new QueryClient();
 
@@ -61,6 +62,7 @@ function Router() {
             <Route path="/auto-apply" component={AutoApply} />
             <Route path="/loop-apply" component={LoopApply} />
             <Route path="/autofill-profile" component={AutofillProfile} />
+            <Route path="/ats-check" component={ATSCheck} />
             <Route component={NotFound} />
           </Switch>
         </Layout>

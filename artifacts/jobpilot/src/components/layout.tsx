@@ -18,6 +18,7 @@ import {
   Zap,
   RefreshCw,
   Package,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { href: "/autofill-profile", label: "AutoFill Profile",  icon: Package },
   { href: "/jobs",             label: "FindCandidatesAI",  icon: UserSearch,        highlight: true },
   { href: "/skills",           label: "FindSkillGapsAI",   icon: Brain,             highlight: true },
+  { href: "/ats-check",        label: "ATSCheckAI",        icon: ShieldCheck,       highlight: true },
   { href: "/resume-adjust",    label: "ResumeAdjustAI",    icon: Wand2,             highlight: true },
   { href: "/resume-builder",   label: "ResumeBuilderAI",   icon: PenLine,           highlight: true },
   { href: "/interview-faq-ai", label: "InterviewFAQAI",    icon: MessageSquareText, highlight: true },

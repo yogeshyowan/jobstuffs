@@ -18,6 +18,9 @@ export const campaignsTable = pgTable("campaigns", {
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   nextRunAt: timestamp("next_run_at", { withTimezone: true }),
   alertEmail: text("alert_email").notNull().default(""),
+  minMatchScore: integer("min_match_score").notNull().default(60),
+  useAutofillProfile: boolean("use_autofill_profile").notNull().default(true),
+  runTime: text("run_time").notNull().default("09:00"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

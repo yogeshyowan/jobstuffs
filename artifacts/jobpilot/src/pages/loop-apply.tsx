@@ -3,7 +3,7 @@ import {
   Play, Pause, Trash2, Plus, ChevronRight,
   CheckCircle2, Clock, AlertTriangle, TrendingUp, Send,
   Mail, Calendar, Target, RefreshCw, ExternalLink, X,
-  Briefcase, BarChart3, Edit3, Bell, Package,
+  Briefcase, BarChart3, Edit3, Bell, Package, Zap, SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,9 @@ interface Campaign {
   lastRunAt: string | null;
   nextRunAt: string | null;
   alertEmail: string;
+  minMatchScore: number;
+  useAutofillProfile: boolean;
+  runTime: string;
   createdAt: string;
 }
 
@@ -58,7 +61,7 @@ interface RunResult {
   jobsFound: number;
   jobsApplied: number;
   jobsSkipped: number;
-  appliedJobs: Array<{ title: string; company: string; location: string; url: string; applicationId?: number }>;
+  appliedJobs: Array<{ title: string; company: string; location: string; url: string; matchScore?: number; applicationId?: number }>;
   nextRunAt: string;
 }
 
@@ -94,6 +97,7 @@ function isOverdue(dateStr: string | null) {
 const BLANK_FORM = {
   name: "", jobTitle: "", location: "", keywords: "", excludeKeywords: "",
   maxDaily: 5, scheduleType: "daily", resumeText: "", alertEmail: "",
+  minMatchScore: 60, useAutofillProfile: true, runTime: "09:00",
 };
 
 function CampaignForm({
@@ -187,17 +191,82 @@ function CampaignForm({
           <Input type="email" placeholder="you@email.com" value={form.alertEmail} onChange={set("alertEmail")} />
           <p className="text-xs text-muted-foreground">Receive a daily report of applications sent</p>
         </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+            Daily Run Time
+          </label>
+          <Input
+            type="time"
+            value={form.runTime}
+            onChange={(e) => setForm(prev => ({ ...prev, runTime: e.target.value }))}
+          />
+          <p className="text-xs text-muted-foreground">Campaign auto-runs at this time every morning</p>
+        </div>
+      </div>
+
+      {/* Match score + autofill settings */}
+      <div className="rounded-lg border bg-muted/30 p-4 space-y-4">
+        <div className="flex items-center gap-2 mb-1">
+          <SlidersHorizontal className="h-4 w-4 text-primary" />
+          <span className="text-sm font-semibold">Smart Filtering</span>
+        </div>
+
+        {/* Min match score */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-sm font-medium">Minimum Match Score</label>
+            <span className="text-sm font-bold text-primary">{form.minMatchScore}%</span>
+          </div>
+          <input
+            type="range" min={0} max={100} step={5}
+            value={form.minMatchScore}
+            onChange={(e) => setForm(prev => ({ ...prev, minMatchScore: Number(e.target.value) }))}
+            className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+          />
+          <p className="text-xs text-muted-foreground">
+            AI scores each job (0–100) before applying. Only jobs at or above this score will receive an application.
+            {form.minMatchScore < 40 && " ⚠️ Low threshold — may include poor matches."}
+            {form.minMatchScore >= 80 && " 🎯 High threshold — only very strong matches."}
+          </p>
+        </div>
+
+        {/* Use autofill profile */}
+        <div className="flex items-start gap-3">
+          <div className="flex items-center h-5 mt-0.5">
+            <input
+              type="checkbox"
+              id="useAutofill"
+              checked={form.useAutofillProfile}
+              onChange={(e) => setForm(prev => ({ ...prev, useAutofillProfile: e.target.checked }))}
+              className="h-4 w-4 rounded border-gray-300 accent-indigo-600"
+            />
+          </div>
+          <div className="flex-1">
+            <label htmlFor="useAutofill" className="text-sm font-medium cursor-pointer flex items-center gap-1.5">
+              <Package className="h-3.5 w-3.5 text-muted-foreground" />
+              Use Autofill Profile &amp; saved resume
+            </label>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              When enabled, AI uses your <a href="/autofill-profile" className="underline text-primary">Autofill Profile</a> (salary, work auth, LinkedIn, etc.) and your saved resume for cover letters — overriding any resume pasted below.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-1.5">
         <ResumeInput
           value={form.resumeText}
           onChange={(text) => setForm(prev => ({ ...prev, resumeText: text }))}
-          label="Your Resume"
+          label={form.useAutofillProfile ? "Fallback Resume (optional — Autofill Profile resume takes priority)" : "Your Resume"}
           rows={8}
-          required
+          required={!form.useAutofillProfile}
         />
-        <p className="text-xs text-muted-foreground">Required — AI uses this to generate cover letters and match your skills to jobs</p>
+        <p className="text-xs text-muted-foreground">
+          {form.useAutofillProfile
+            ? "Only used if no resume is found in your Autofill Profile."
+            : "Required — AI uses this to generate cover letters and match your skills to jobs"}
+        </p>
       </div>
 
       <div className="flex justify-end gap-3 pt-2">
@@ -247,6 +316,13 @@ function RunResultModal({ result, onClose }: { result: RunResult; onClose: () =>
                       <div className="text-sm font-medium truncate">{j.title}</div>
                       <div className="text-xs text-muted-foreground">{j.company} · {j.location}</div>
                     </div>
+                    {j.matchScore !== undefined && (
+                      <span className={`text-xs font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                        j.matchScore >= 80 ? "bg-green-100 text-green-700" :
+                        j.matchScore >= 60 ? "bg-blue-100 text-blue-700" :
+                        "bg-amber-100 text-amber-700"
+                      }`}>{j.matchScore}%</span>
+                    )}
                     {j.url && (
                       <a href={j.url} target="_blank" rel="noopener noreferrer" className="text-primary shrink-0">
                         <ExternalLink className="h-3.5 w-3.5" />
@@ -407,6 +483,9 @@ export default function LoopApply() {
         keywords: selected.keywords, excludeKeywords: selected.excludeKeywords,
         maxDaily: selected.maxDaily, scheduleType: selected.scheduleType,
         resumeText: selected.resumeText, alertEmail: selected.alertEmail,
+        minMatchScore: selected.minMatchScore ?? 60,
+        useAutofillProfile: selected.useAutofillProfile ?? true,
+        runTime: selected.runTime ?? "09:00",
       }
     : BLANK_FORM;
 
@@ -605,6 +684,37 @@ export default function LoopApply() {
                           <AlertTriangle className="h-3 w-3" /> Overdue — click Run Now
                         </p>
                       )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Automation settings summary */}
+              <Card className="border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20">
+                <CardContent className="py-4 px-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Zap className="h-4 w-4 text-indigo-500" />
+                    <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Automation Settings</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                    <div className="space-y-0.5">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Daily Run Time</p>
+                      <p className="font-semibold">{selected.runTime ?? "09:00"}</p>
+                      <p className="text-xs text-muted-foreground">Runs automatically every day at this time</p>
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Min Match Score</p>
+                      <p className="font-semibold text-indigo-600">{selected.minMatchScore ?? 60}%</p>
+                      <p className="text-xs text-muted-foreground">AI skips jobs scoring below this threshold</p>
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Autofill Profile</p>
+                      <p className={`font-semibold ${selected.useAutofillProfile ? "text-green-600" : "text-muted-foreground"}`}>
+                        {selected.useAutofillProfile ? "Enabled" : "Disabled"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {selected.useAutofillProfile ? "Uses your saved profile + resume" : "Uses resume pasted in campaign"}
+                      </p>
                     </div>
                   </div>
                 </CardContent>

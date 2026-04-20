@@ -28,6 +28,7 @@ import Blog from "@/pages/blog";
 import Contact from "@/pages/contact";
 import Testimonials from "@/pages/testimonials";
 import AutoApply from "@/pages/auto-apply";
+import LoopApply from "@/pages/loop-apply";
 
 const queryClient = new QueryClient();
 
@@ -57,6 +58,7 @@ function Router() {
             <Route path="/contact" component={Contact} />
             <Route path="/testimonials" component={Testimonials} />
             <Route path="/auto-apply" component={AutoApply} />
+            <Route path="/loop-apply" component={LoopApply} />
             <Route component={NotFound} />
           </Switch>
         </Layout>

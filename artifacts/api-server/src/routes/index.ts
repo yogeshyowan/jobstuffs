@@ -9,6 +9,7 @@ import skillsRouter from "./skills";
 import dashboardRouter from "./dashboard";
 import aiRouter from "./ai";
 import authRouter from "./auth";
+import campaignsRouter from "./campaigns";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(interviewsRouter);
 router.use(skillsRouter);
 router.use(dashboardRouter);
 router.use(aiRouter);
+router.use(campaignsRouter);
 
 export default router;

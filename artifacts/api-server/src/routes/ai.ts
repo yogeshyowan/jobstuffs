@@ -3,7 +3,7 @@ import multer from "multer";
 import mammoth from "mammoth";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { openrouter } from "@workspace/integrations-openrouter-ai";
-import { db, resumesTable, activitiesTable } from "@workspace/db";
+import { db, resumesTable, activitiesTable, jobsTable, applicationsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
 const FREE_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
@@ -879,6 +879,139 @@ Return ONLY valid JSON (no markdown fences):
   } catch (err) {
     console.error("generate-resume error:", err);
     res.status(500).json({ error: "Failed to generate resume content. Please try again." });
+  }
+});
+
+// ── Auto Apply Prep ─────────────────────────────────────────────────────────
+router.post("/ai/auto-apply-prep", async (req, res): Promise<void> => {
+  const { resumeText, jobTitle, company, jobDescription, jobLocation } = req.body as {
+    resumeText?: string;
+    jobTitle?: string;
+    company?: string;
+    jobDescription?: string;
+    jobLocation?: string;
+  };
+
+  if (!resumeText || !jobDescription) {
+    res.status(400).json({ error: "resumeText and jobDescription are required" });
+    return;
+  }
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      max_completion_tokens: 3000,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: `You are an expert career coach and job application writer. Generate a complete application packet for the given job.
+
+Return ONLY valid JSON in this exact shape:
+{
+  "coverLetter": "a compelling 3–4 paragraph cover letter (under 400 words). Open with a strong hook, highlight 2-3 relevant achievements, show enthusiasm, end with a call to action. Do NOT start with 'I am writing to apply'",
+  "whyFit": "A 2–3 sentence answer to 'Why are you a good fit for this role?' that references specific skills from the resume and JD",
+  "whyInterested": "A 2-sentence answer to 'Why are you interested in this company/role?'",
+  "topHighlights": ["3 bullet points from the resume that are most relevant to this specific job — keep concise, lead with impact numbers"],
+  "commonQA": [
+    { "question": "Tell me about yourself", "answer": "A 30-second elevator pitch tailored to this role" },
+    { "question": "What is your greatest strength relevant to this role?", "answer": "..." },
+    { "question": "Describe a challenge you overcame", "answer": "A brief STAR-format answer based on the resume" }
+  ]
+}`
+        },
+        {
+          role: "user",
+          content: `Generate an application packet for:
+
+Job Title: ${jobTitle ?? "Not specified"}
+Company: ${company ?? "Not specified"}
+Location: ${jobLocation ?? "Not specified"}
+
+Job Description:
+${jobDescription.slice(0, 3000)}
+
+My Resume:
+${resumeText.slice(0, 3000)}`
+        }
+      ]
+    });
+
+    const parsed = JSON.parse(completion.choices[0]?.message?.content ?? "{}") as {
+      coverLetter?: string;
+      whyFit?: string;
+      whyInterested?: string;
+      topHighlights?: string[];
+      commonQA?: Array<{ question: string; answer: string }>;
+    };
+
+    res.json({
+      coverLetter: parsed.coverLetter ?? "",
+      whyFit: parsed.whyFit ?? "",
+      whyInterested: parsed.whyInterested ?? "",
+      topHighlights: Array.isArray(parsed.topHighlights) ? parsed.topHighlights : [],
+      commonQA: Array.isArray(parsed.commonQA) ? parsed.commonQA : [],
+    });
+  } catch (err) {
+    console.error("auto-apply-prep error:", err);
+    res.status(500).json({ error: "Failed to generate application packet. Please try again." });
+  }
+});
+
+// ── Auto Save Application ────────────────────────────────────────────────────
+router.post("/ai/auto-save-application", async (req, res): Promise<void> => {
+  const { title, company, location, description, url, matchScore, source, coverLetter, resumeId, notes } = req.body as {
+    title?: string;
+    company?: string;
+    location?: string;
+    description?: string;
+    url?: string;
+    matchScore?: number;
+    source?: string;
+    coverLetter?: string;
+    resumeId?: number;
+    notes?: string;
+  };
+
+  if (!title || !company) {
+    res.status(400).json({ error: "title and company are required" });
+    return;
+  }
+
+  try {
+    const [job] = await db.insert(jobsTable).values({
+      title: title.trim(),
+      company: company.trim(),
+      location: location?.trim() ?? "Not specified",
+      description: description?.trim() ?? "",
+      source: source?.trim() ?? "auto-apply",
+      sourceUrl: url?.trim() ?? "",
+      matchScore: matchScore ? Math.round(matchScore) : null,
+      status: "applied",
+    }).returning();
+
+    const [application] = await db.insert(applicationsTable).values({
+      jobId: job.id,
+      resumeId: resumeId ?? null,
+      status: "submitted",
+      appliedAt: new Date(),
+      coverLetter: coverLetter?.trim() ?? "",
+      jobTitle: job.title,
+      company: job.company,
+      notes: notes?.trim() ?? "",
+    }).returning();
+
+    await db.insert(activitiesTable).values({
+      type: "application_submitted",
+      title: "Auto-Applied",
+      description: `Auto-applied to "${job.title}" at ${job.company}`,
+      entityId: application.id,
+    });
+
+    res.status(201).json({ job, application });
+  } catch (err) {
+    console.error("auto-save-application error:", err);
+    res.status(500).json({ error: "Failed to save application. Please try again." });
   }
 });
 

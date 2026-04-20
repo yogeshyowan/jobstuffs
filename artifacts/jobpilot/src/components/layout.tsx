@@ -15,6 +15,7 @@ import {
   LogIn,
   LogOut,
   User,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -25,6 +26,7 @@ import { useAuth } from "@/hooks/use-auth";
 const NAV_ITEMS = [
   { href: "/",                 label: "Home",              icon: LayoutDashboard },
   { href: "/ai-search",        label: "FindJobsAI",        icon: Sparkles,         highlight: true },
+  { href: "/auto-apply",       label: "AutoApplyAI",       icon: Zap,               highlight: true },
   { href: "/jobs",             label: "FindCandidatesAI",  icon: UserSearch,        highlight: true },
   { href: "/skills",           label: "FindSkillGapsAI",   icon: Brain,             highlight: true },
   { href: "/resume-adjust",    label: "ResumeAdjustAI",    icon: Wand2,             highlight: true },

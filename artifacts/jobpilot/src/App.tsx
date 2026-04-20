@@ -27,6 +27,7 @@ import ServiceTerms from "@/pages/service-terms";
 import Blog from "@/pages/blog";
 import Contact from "@/pages/contact";
 import Testimonials from "@/pages/testimonials";
+import AutoApply from "@/pages/auto-apply";
 
 const queryClient = new QueryClient();
 
@@ -55,6 +56,7 @@ function Router() {
             <Route path="/blog" component={Blog} />
             <Route path="/contact" component={Contact} />
             <Route path="/testimonials" component={Testimonials} />
+            <Route path="/auto-apply" component={AutoApply} />
             <Route component={NotFound} />
           </Switch>
         </Layout>

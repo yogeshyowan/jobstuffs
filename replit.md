@@ -19,15 +19,24 @@ JobstuffsAI is an all-in-one job search management platform that combines resume
 - **Routing**: wouter (frontend), Express Router (backend)
 - **State management**: TanStack React Query
 
-## Features
+## AI Tools (sidebar)
 
-- **Dashboard**: Overview with stats cards, application pipeline, upcoming interviews, recent activity feed
-- **Job Board**: Search, filter, and manage job listings from multiple sources with match scores
-- **Resume Manager**: Create, edit, and manage multiple resumes; mark default; tailor for specific jobs
-- **Application Tracker**: Pipeline view of all applications with status management (draft -> submitted -> review -> interview -> offered)
-- **Recruiter Network**: Manage contacts with relationship types, LinkedIn links, and last-contacted tracking
-- **Interview Prep**: Organize practice questions by type and difficulty; track practiced status
-- **Skill Gap Analysis**: Compare resume skills against job requirements with visual scoring
+- **FindJobsAI** (`/ai-search`): Upload resume → AI extracts profile → searches real job listings with match scores; tailor resume + cover letter per job
+- **AutoApplyAI** (`/auto-apply`): LazyApply-style automation — enter profile + resume → AI discovers matching jobs → select which ones → AI auto-generates full application packet (cover letter, Q&A prep, highlights) per job → one-click Apply & Track saves to Applications tracker
+- **FindCandidatesAI** (`/jobs`): Recruiter-mode candidate search using JSearch API + AI ranking
+- **FindSkillGapsAI** (`/skills`): Compare resume against JD; returns match score, missing skills, recommendations; "Get Learning Resources" fetches curated tutorials/courses per missing skill
+- **ResumeAdjustAI** (`/resume-adjust`): Upload resume + JD → AI proposes specific before/after changes → user Accept/Reject each → Build Final Resume → download PDF/Word
+- **ResumeBuilderAI** (`/resume-builder`): Full structured resume builder with AI-enhanced bullet points and summary generation
+- **InterviewFAQAI** (`/interview-faq-ai`): Generates interview Q&A based on resume + job description
+- **AI Network Search** (`/contacts`): Find and manage professional contacts
+
+## Standard Features
+
+- **Dashboard** (`/`): Overview with stats cards, application pipeline, upcoming interviews, recent activity feed; 7-slide auto-playing carousel with SVG infographics
+- **Application Tracker** (`/applications`): Pipeline view with status management (draft → submitted → review → interview → offered)
+- **Resumes** (`/resumes`): Manage multiple resume profiles
+- **Auth**: JWT-based (bcryptjs + jsonwebtoken); `TOKEN_KEY = "jobstuffs_token"` in localStorage; `AuthProvider` wraps app
+- **Pages**: Login, Signup, Privacy Policy, Terms & Conditions, Service Terms, Blog (8 articles), Contact, Testimonials
 
 ## Database Tables
 

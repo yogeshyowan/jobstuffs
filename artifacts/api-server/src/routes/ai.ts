@@ -568,6 +568,28 @@ Return ONLY this JSON (no extra text):
   }
 });
 
+router.post("/ai/fetch-url-text", async (req, res): Promise<void> => {
+  const { url } = req.body as { url?: string };
+  if (!url?.trim()) { res.status(400).json({ error: "URL is required" }); return; }
+
+  try {
+    let fetchUrl = url.trim();
+    const googleDocMatch = url.match(/docs\.google\.com\/document\/d\/([a-zA-Z0-9_-]+)/);
+    if (googleDocMatch) {
+      fetchUrl = `https://docs.google.com/document/d/${googleDocMatch[1]}/export?format=txt`;
+    }
+    const response = await fetch(fetchUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; JobPilot/1.0)" },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const text = await response.text();
+    res.json({ text: text.replace(/<[^>]+>/g, " ").slice(0, 12000) });
+  } catch (e) {
+    res.status(500).json({ error: e instanceof Error ? e.message : "Failed to fetch URL" });
+  }
+});
+
 router.post("/ai/tailor-resume", async (req, res): Promise<void> => {
   const { resumeText, jobTitle, jobDescription, prompt, resumeId } = req.body as {
     resumeText?: string;

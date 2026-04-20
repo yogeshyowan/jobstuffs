@@ -70,6 +70,7 @@ function Router() {
             <Route path="/loop-apply" component={LoopApply} />
             <Route path="/autofill-profile" component={AutofillProfile} />
             <Route path="/ats-check" component={ATSCheck} />
+            <Route path="/recruiter/find-candidates" component={Jobs} />
             <Route path="/recruiter/video-interview" component={RecruiterVideoInterview} />
             <Route path="/recruiter/assess" component={RecruiterAssess} />
             <Route path="/recruiter/source" component={RecruiterSource} />

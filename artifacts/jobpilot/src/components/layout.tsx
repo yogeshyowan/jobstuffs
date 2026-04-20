@@ -50,7 +50,6 @@ const JOB_SEEKER_ITEMS: NavItem[] = [
   { href: "/auto-apply",       label: "AutoApplyAI",       icon: Zap,               highlight: true },
   { href: "/loop-apply",       label: "LoopApplyAI",       icon: RefreshCw,         highlight: true },
   { href: "/autofill-profile", label: "AutoFill Profile",  icon: Package },
-  { href: "/jobs",             label: "FindCandidatesAI",  icon: UserSearch,        highlight: true },
   { href: "/skills",           label: "FindSkillGapsAI",   icon: Brain,             highlight: true },
   { href: "/ats-check",        label: "ATSCheckAI",        icon: ShieldCheck,       highlight: true },
   { href: "/resume-adjust",    label: "ResumeAdjustAI",    icon: Wand2,             highlight: true },
@@ -62,6 +61,7 @@ const JOB_SEEKER_ITEMS: NavItem[] = [
 ];
 
 const RECRUITER_ITEMS: NavItem[] = [
+  { href: "/recruiter/find-candidates", label: "FindCandidatesAI",  icon: UserSearch, highlight: true },
   { href: "/recruiter/video-interview",  label: "VideoInterviewAI",   icon: Video,        highlight: true, subtitle: "HireVue" },
   { href: "/recruiter/assess",           label: "CandidateAssessAI",  icon: BrainCircuit, highlight: true, subtitle: "Pymetrics" },
   { href: "/recruiter/source",           label: "CandidateSourceAI",  icon: Users,        highlight: true, subtitle: "Fetcher" },

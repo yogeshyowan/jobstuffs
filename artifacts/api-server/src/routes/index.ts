@@ -12,6 +12,7 @@ import authRouter from "./auth";
 import campaignsRouter from "./campaigns";
 import autofillRouter from "./autofill";
 import recruiterRouter from "./recruiter";
+import webhooksRouter from "./webhooks";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(aiRouter);
 router.use(campaignsRouter);
 router.use("/api/autofill", autofillRouter);
 router.use(recruiterRouter);
+router.use(webhooksRouter);
 
 export default router;

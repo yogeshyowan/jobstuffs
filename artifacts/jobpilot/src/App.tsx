@@ -30,6 +30,7 @@ import Testimonials from "@/pages/testimonials";
 import AutoApply from "@/pages/auto-apply";
 import LoopApply from "@/pages/loop-apply";
 import AutofillProfile from "@/pages/autofill-profile";
+import ZapierSetup from "@/pages/zapier-setup";
 import ATSCheck from "@/pages/ats-check";
 import RecruiterVideoInterview from "@/pages/recruiter-video-interview";
 import RecruiterAssess from "@/pages/recruiter-assess";
@@ -69,6 +70,7 @@ function Router() {
             <Route path="/auto-apply" component={AutoApply} />
             <Route path="/loop-apply" component={LoopApply} />
             <Route path="/autofill-profile" component={AutofillProfile} />
+            <Route path="/zapier-setup" component={ZapierSetup} />
             <Route path="/ats-check" component={ATSCheck} />
             <Route path="/recruiter/find-candidates" component={Jobs} />
             <Route path="/recruiter/video-interview" component={RecruiterVideoInterview} />

@@ -50,6 +50,7 @@ const JOB_SEEKER_ITEMS: NavItem[] = [
   { href: "/auto-apply",       label: "AutoApplyAI",       icon: Zap,               highlight: true },
   { href: "/loop-apply",       label: "LoopApplyAI",       icon: RefreshCw,         highlight: true },
   { href: "/autofill-profile", label: "AutoFill Profile",  icon: Package },
+  { href: "/zapier-setup",     label: "Zapier Automation", icon: Zap },
   { href: "/skills",           label: "FindSkillGapsAI",   icon: Brain,             highlight: true },
   { href: "/ats-check",        label: "ATSCheckAI",        icon: ShieldCheck,       highlight: true },
   { href: "/resume-adjust",    label: "ResumeAdjustAI",    icon: Wand2,             highlight: true },

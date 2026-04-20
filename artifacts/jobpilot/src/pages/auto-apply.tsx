@@ -1,10 +1,10 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { ResumeInput } from "@/components/resume-input";
 import {
   Zap, Upload, Search, CheckCircle2, ChevronDown, ChevronUp, Copy, Check,
   ExternalLink, ArrowRight, Loader2, FileText, Building2, MapPin, Clock,
   Star, Play, SkipForward, RefreshCw, AlertTriangle, Info, ArrowLeft,
-  Briefcase, List, Sparkles, Send,
+  Briefcase, List, Sparkles, Send, Package, User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +13,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
+
+const TOKEN_KEY = "jobstuffs_token";
+function token() { return localStorage.getItem(TOKEN_KEY); }
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -317,6 +320,37 @@ export default function AutoApply() {
   const [extracting, setExtracting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // AutoFill Profile integration
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileName, setProfileName] = useState("");
+
+  useEffect(() => {
+    const tk = token();
+    if (!tk) return;
+    fetch(`${API}/api/autofill/profile`, {
+      headers: { Authorization: `Bearer ${tk}` },
+    })
+      .then(r => r.json())
+      .then((data: { autofillProfile?: { currentTitle?: string }; user?: { name?: string }; resume?: { content?: string; summary?: string; skills?: string; experience?: string } }) => {
+        if (data.autofillProfile?.currentTitle && !jobTitle) {
+          setJobTitle(data.autofillProfile.currentTitle);
+        }
+        if (data.resume?.content && !resumeText) {
+          setResumeText(data.resume.content);
+          setProfileLoaded(true);
+          setProfileName(data.user?.name ?? "");
+        } else if (data.resume && !resumeText) {
+          const parts = [data.resume.summary, data.resume.experience, data.resume.skills].filter(Boolean);
+          if (parts.length) {
+            setResumeText(parts.join("\n\n"));
+            setProfileLoaded(true);
+            setProfileName(data.user?.name ?? "");
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   // Discover
   const [isSearching, setIsSearching] = useState(false);
   const [foundJobs, setFoundJobs] = useState<Job[]>([]);
@@ -514,6 +548,16 @@ export default function AutoApply() {
             <CardTitle className="text-base flex items-center gap-2"><FileText className="h-4 w-4" />Your Profile</CardTitle>
             <CardDescription>Add your resume and target role so AI can find and apply to the right jobs</CardDescription>
           </CardHeader>
+
+          {profileLoaded && (
+            <div className="mx-6 mb-2 -mt-1 flex items-center gap-2.5 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2">
+              <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+              <p className="text-xs text-green-700 dark:text-green-300 flex-1">
+                <strong>AutoFill Profile loaded</strong>{profileName ? ` for ${profileName}` : ""} — resume and job title pre-filled automatically.
+              </p>
+              <a href="/autofill-profile" className="text-xs text-green-700 dark:text-green-400 underline shrink-0">Edit profile</a>
+            </div>
+          )}
           <CardContent className="space-y-4">
             <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2">

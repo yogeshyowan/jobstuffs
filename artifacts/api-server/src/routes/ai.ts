@@ -60,6 +60,65 @@ router.post("/ai/upload-resume", upload.single("file"), async (req, res): Promis
   res.json({ text: text.trim() });
 });
 
+// ─── POST /api/ai/parse-profile-from-resume ─────────────────
+// Extracts autofill profile fields from raw resume text
+router.post("/ai/parse-profile-from-resume", async (req, res): Promise<void> => {
+  const { resumeText } = req.body as { resumeText?: string };
+  if (!resumeText || resumeText.trim().length < 30) {
+    res.status(400).json({ error: "Resume text is required" });
+    return;
+  }
+
+  try {
+    const completion = await openai.chat.completions.create({
+      model: "gpt-4.1",
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: `You are a resume parser. Extract contact and career info from the resume text and return ONLY valid JSON.
+Return exactly this structure (use empty string "" for missing fields, never null):
+{
+  "phone": "",
+  "address": "",
+  "city": "",
+  "state": "",
+  "zipCode": "",
+  "country": "",
+  "linkedinUrl": "",
+  "githubUrl": "",
+  "portfolioUrl": "",
+  "currentTitle": "",
+  "currentCompany": "",
+  "yearsExperience": "",
+  "desiredSalary": "",
+  "noticePeriod": "",
+  "workAuthorization": ""
+}
+Rules:
+- phone: format as +1 XXX-XXX-XXXX if US, otherwise as-is
+- currentTitle: most recent job title
+- currentCompany: most recent company
+- yearsExperience: estimate total years (e.g. "7") from work history dates
+- linkedinUrl: extract from URL or text (e.g. linkedin.com/in/...)
+- githubUrl: extract from URL or text
+- portfolioUrl: any personal website that is not LinkedIn/GitHub
+- workAuthorization: infer if mentioned, otherwise ""
+- desiredSalary: only if explicitly stated, otherwise ""
+- noticePeriod: only if stated, otherwise ""
+`,
+        },
+        { role: "user", content: `Resume:\n${resumeText.slice(0, 6000)}` },
+      ],
+    });
+
+    const parsed = JSON.parse(completion.choices[0].message.content!);
+    res.json(parsed);
+  } catch {
+    res.status(500).json({ error: "Failed to parse profile from resume" });
+  }
+});
+
 router.post("/ai/parse-resume", async (req, res): Promise<void> => {
   const { text } = req.body as { text?: string };
   if (!text || text.trim().length < 20) {

@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Play, Pause, Trash2, Plus, ChevronRight,
   CheckCircle2, Clock, AlertTriangle, TrendingUp, Send,
   Mail, Calendar, Target, RefreshCw, ExternalLink, X,
-  Briefcase, BarChart3, Edit3, Bell,
+  Briefcase, BarChart3, Edit3, Bell, Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -101,18 +101,54 @@ function CampaignForm({
   onSave,
   onCancel,
   saving,
+  isNew = false,
 }: {
   initial: typeof BLANK_FORM;
   onSave: (data: typeof BLANK_FORM) => void;
   onCancel: () => void;
   saving: boolean;
+  isNew?: boolean;
 }) {
   const [form, setForm] = useState(initial);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileName, setProfileName] = useState("");
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm(prev => ({ ...prev, [k]: e.target.value }));
 
+  useEffect(() => {
+    if (!isNew) return;
+    const tk = localStorage.getItem("jobstuffs_token");
+    if (!tk) return;
+    fetch(`${API}/api/autofill/profile`, { headers: { Authorization: `Bearer ${tk}` } })
+      .then(r => r.json())
+      .then((data: { autofillProfile?: { currentTitle?: string }; user?: { name?: string }; resume?: { content?: string; summary?: string; skills?: string; experience?: string } }) => {
+        const updates: Partial<typeof BLANK_FORM> = {};
+        if (data.autofillProfile?.currentTitle) updates.jobTitle = data.autofillProfile.currentTitle;
+        if (data.resume) {
+          const text = data.resume.content ||
+            [data.resume.summary, data.resume.experience, data.resume.skills].filter(Boolean).join("\n\n");
+          if (text) updates.resumeText = text;
+        }
+        if (Object.keys(updates).length) {
+          setForm(prev => ({ ...prev, ...updates }));
+          setProfileLoaded(true);
+          setProfileName(data.user?.name ?? "");
+        }
+      })
+      .catch(() => {});
+  }, [isNew]);
+
   return (
     <div className="space-y-4">
+      {profileLoaded && (
+        <div className="flex items-center gap-2.5 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2">
+          <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+          <p className="text-xs text-green-700 dark:text-green-300 flex-1">
+            <strong>AutoFill Profile loaded</strong>{profileName ? ` for ${profileName}` : ""} — job title and resume pre-filled.
+          </p>
+          <a href="/autofill-profile" className="text-xs text-green-700 dark:text-green-400 underline shrink-0">Edit profile</a>
+        </div>
+      )}
       <div className="grid md:grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <label className="text-sm font-medium">Campaign Name *</label>
@@ -445,7 +481,7 @@ export default function LoopApply() {
             <CardDescription>Configure what to search for, how many applications per day, and your schedule</CardDescription>
           </CardHeader>
           <CardContent>
-            <CampaignForm initial={BLANK_FORM} onSave={handleCreate} onCancel={() => setView("list")} saving={saving} />
+            <CampaignForm initial={BLANK_FORM} onSave={handleCreate} onCancel={() => setView("list")} saving={saving} isNew />
           </CardContent>
         </Card>
       )}

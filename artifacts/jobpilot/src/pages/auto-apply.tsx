@@ -323,6 +323,7 @@ export default function AutoApply() {
   // AutoFill Profile integration
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [profileName, setProfileName] = useState("");
+  const [autofillData, setAutofillData] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const tk = token();
@@ -331,10 +332,35 @@ export default function AutoApply() {
       headers: { Authorization: `Bearer ${tk}` },
     })
       .then(r => r.json())
-      .then((data: { autofillProfile?: { currentTitle?: string }; user?: { name?: string }; resume?: { content?: string; summary?: string; skills?: string; experience?: string } }) => {
-        if (data.autofillProfile?.currentTitle && !jobTitle) {
-          setJobTitle(data.autofillProfile.currentTitle);
-        }
+      .then((data: {
+        autofillProfile?: {
+          currentTitle?: string; city?: string; state?: string; country?: string;
+          linkedinUrl?: string; githubUrl?: string; portfolioUrl?: string;
+          desiredSalary?: string; noticePeriod?: string; workAuthorization?: string;
+          requireSponsorship?: boolean; willingToRelocate?: boolean; phone?: string;
+        };
+        user?: { name?: string };
+        resume?: { content?: string; summary?: string; skills?: string; experience?: string };
+      }) => {
+        const p = data.autofillProfile ?? {};
+        // Pre-fill job title
+        if (p.currentTitle && !jobTitle) setJobTitle(p.currentTitle);
+        // Pre-fill location from city + state
+        const loc = [p.city, p.state].filter(Boolean).join(", ");
+        if (loc && !location) setLocation(loc);
+        // Store full profile for prep API
+        const flat: Record<string, string> = {};
+        if (p.linkedinUrl)        flat.linkedinUrl        = p.linkedinUrl;
+        if (p.githubUrl)          flat.githubUrl          = p.githubUrl;
+        if (p.portfolioUrl)       flat.portfolioUrl       = p.portfolioUrl;
+        if (p.desiredSalary)      flat.desiredSalary      = p.desiredSalary;
+        if (p.noticePeriod)       flat.noticePeriod       = p.noticePeriod;
+        if (p.workAuthorization)  flat.workAuthorization  = p.workAuthorization;
+        if (p.phone)              flat.phone              = p.phone;
+        flat.requireSponsorship   = p.requireSponsorship  ? "Yes" : "No";
+        flat.willingToRelocate    = p.willingToRelocate   ? "Yes" : "No";
+        setAutofillData(flat);
+        // Pre-fill resume
         if (data.resume?.content && !resumeText) {
           setResumeText(data.resume.content);
           setProfileLoaded(true);
@@ -346,6 +372,9 @@ export default function AutoApply() {
             setProfileLoaded(true);
             setProfileName(data.user?.name ?? "");
           }
+        } else if (p.currentTitle || loc) {
+          setProfileLoaded(true);
+          setProfileName(data.user?.name ?? "");
         }
       })
       .catch(() => {});
@@ -439,6 +468,7 @@ export default function AutoApply() {
             company: job.company,
             jobDescription: job.description,
             jobLocation: job.location,
+            autofillProfile: autofillData,
           }),
         });
         const packet = await res.json() as ApplicationPacket & { error?: string };
@@ -553,9 +583,17 @@ export default function AutoApply() {
             <div className="mx-6 mb-2 -mt-1 flex items-center gap-2.5 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2">
               <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
               <p className="text-xs text-green-700 dark:text-green-300 flex-1">
-                <strong>AutoFill Profile loaded</strong>{profileName ? ` for ${profileName}` : ""} — resume and job title pre-filled automatically.
+                <strong>Autofill Profile loaded{profileName ? ` for ${profileName}` : ""}</strong>
+                {" — "}
+                {[
+                  resumeText && "resume",
+                  jobTitle   && "job title",
+                  location   && "location",
+                  Object.keys(autofillData).length > 0 && "salary & work details",
+                ].filter(Boolean).join(", ")} pre-filled.
+                {" "}Application Q&amp;As will use your profile data automatically.
               </p>
-              <a href="/autofill-profile" className="text-xs text-green-700 dark:text-green-400 underline shrink-0">Edit profile</a>
+              <a href="/autofill-profile" className="text-xs text-green-700 dark:text-green-400 underline shrink-0">Edit</a>
             </div>
           )}
           <CardContent className="space-y-4">

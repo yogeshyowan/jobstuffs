@@ -1003,18 +1003,27 @@ Return ONLY valid JSON (no markdown fences):
 
 // ── Auto Apply Prep ─────────────────────────────────────────────────────────
 router.post("/ai/auto-apply-prep", async (req, res): Promise<void> => {
-  const { resumeText, jobTitle, company, jobDescription, jobLocation } = req.body as {
+  const { resumeText, jobTitle, company, jobDescription, jobLocation, autofillProfile = {} } = req.body as {
     resumeText?: string;
     jobTitle?: string;
     company?: string;
     jobDescription?: string;
     jobLocation?: string;
+    autofillProfile?: Record<string, string>;
   };
 
   if (!resumeText || !jobDescription) {
     res.status(400).json({ error: "resumeText and jobDescription are required" });
     return;
   }
+
+  const profileContext = Object.keys(autofillProfile).length > 0
+    ? `\nCandidate profile details (use these exact values in commonQA answers):\n${
+        Object.entries(autofillProfile)
+          .map(([k, v]) => `- ${k}: ${v}`)
+          .join("\n")
+      }`
+    : "";
 
   try {
     const completion = await openai.chat.completions.create({
@@ -1033,11 +1042,21 @@ Return ONLY valid JSON in this exact shape:
   "whyInterested": "A 2-sentence answer to 'Why are you interested in this company/role?'",
   "topHighlights": ["3 bullet points from the resume that are most relevant to this specific job — keep concise, lead with impact numbers"],
   "commonQA": [
-    { "question": "Tell me about yourself", "answer": "A 30-second elevator pitch tailored to this role" },
+    { "question": "Tell me about yourself", "answer": "..." },
     { "question": "What is your greatest strength relevant to this role?", "answer": "..." },
-    { "question": "Describe a challenge you overcame", "answer": "A brief STAR-format answer based on the resume" }
+    { "question": "Describe a challenge you overcame", "answer": "A brief STAR-format answer based on the resume" },
+    { "question": "What is your desired salary?", "answer": "Use the candidate's desiredSalary if provided, otherwise give a market-appropriate range" },
+    { "question": "What is your notice period / when can you start?", "answer": "Use the candidate's noticePeriod if provided" },
+    { "question": "Are you authorised to work in this location?", "answer": "Use workAuthorization and requireSponsorship if provided" },
+    { "question": "Are you open to relocation?", "answer": "Use willingToRelocate if provided" },
+    { "question": "What is your LinkedIn / GitHub / portfolio?", "answer": "Use linkedinUrl, githubUrl, portfolioUrl if provided, otherwise say 'available on request'" }
   ]
-}`
+}
+
+Rules:
+- For commonQA: use the exact values from the candidate profile details when they exist — do not invent or guess values
+- If a profile field is missing, give a reasonable placeholder answer
+- Keep answers concise and professional`
         },
         {
           role: "user",
@@ -1046,6 +1065,7 @@ Return ONLY valid JSON in this exact shape:
 Job Title: ${jobTitle ?? "Not specified"}
 Company: ${company ?? "Not specified"}
 Location: ${jobLocation ?? "Not specified"}
+${profileContext}
 
 Job Description:
 ${jobDescription.slice(0, 3000)}

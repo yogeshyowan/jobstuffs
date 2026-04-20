@@ -1,8 +1,8 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import {
   Sparkles, Upload, Search, ChevronRight, ExternalLink, Briefcase,
   MapPin, Clock, CheckCircle2, AlertCircle, Wand2, RefreshCw,
-  FileText, Building2, ArrowLeft, Copy, Check, File, Download
+  FileText, Building2, ArrowLeft, Copy, Check, File, Download, User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -96,6 +96,48 @@ export default function AISearchPage() {
   const [isGeneratingCover, setIsGeneratingCover] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedCover, setCopiedCover] = useState(false);
+
+  // Autofill Profile integration
+  const [autofillProfileLoaded, setAutofillProfileLoaded] = useState(false);
+  const [autofillProfileName, setAutofillProfileName] = useState("");
+  const [autofillResumeText, setAutofillResumeText] = useState("");
+
+  const TOKEN_KEY = "jobstuffs_token";
+  useEffect(() => {
+    const tk = localStorage.getItem(TOKEN_KEY);
+    if (!tk) return;
+    fetch(`${API}/api/autofill/profile`, { headers: { Authorization: `Bearer ${tk}` } })
+      .then(r => r.json())
+      .then((data: {
+        autofillProfile?: { currentTitle?: string; city?: string; state?: string };
+        user?: { name?: string };
+        resume?: { content?: string; summary?: string; skills?: string; experience?: string };
+      }) => {
+        const p = data.autofillProfile ?? {};
+        // Pre-fill search query and location
+        if (p.currentTitle && !searchQuery) setSearchQuery(p.currentTitle);
+        const loc = [p.city, p.state].filter(Boolean).join(", ");
+        if (loc && !searchLocation) setSearchLocation(loc);
+        // Store resume for "use profile" option
+        if (data.resume?.content) {
+          setAutofillResumeText(data.resume.content);
+        } else if (data.resume) {
+          const parts = [data.resume.summary, data.resume.experience, data.resume.skills].filter(Boolean);
+          if (parts.length) setAutofillResumeText(parts.join("\n\n"));
+        }
+        if (p.currentTitle || loc || data.resume) {
+          setAutofillProfileLoaded(true);
+          setAutofillProfileName(data.user?.name ?? "");
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  function useAutofillResume() {
+    if (!autofillResumeText) { toast.error("No resume found in your Autofill Profile — please upload one"); return; }
+    setResumeText(autofillResumeText);
+    parseResumeText(autofillResumeText);
+  }
 
   function resetFlow() {
     setStep("upload");
@@ -404,6 +446,31 @@ ${content.replace(/\n/g, "<br>")}
               Upload your resume file or paste the text — AI will extract your skills, role, and experience.
             </CardDescription>
           </CardHeader>
+
+          {/* Autofill Profile banner */}
+          {autofillProfileLoaded && (
+            <div className="mx-6 mb-2 -mt-1 flex items-start gap-2.5 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2">
+              <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-green-700 dark:text-green-300">
+                  <strong>Autofill Profile detected{autofillProfileName ? ` for ${autofillProfileName}` : ""}</strong>
+                  {" — "}job title and location pre-filled from your profile.
+                  {autofillResumeText && " Your saved resume is ready to use."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {autofillResumeText && (
+                  <Button size="sm" variant="outline" onClick={useAutofillResume}
+                    className="h-7 text-xs gap-1 border-green-400 text-green-700 dark:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/30">
+                    <User className="h-3 w-3" />
+                    Use Profile Resume
+                  </Button>
+                )}
+                <a href="/autofill-profile" className="text-xs text-green-700 dark:text-green-400 underline">Edit</a>
+              </div>
+            </div>
+          )}
+
           <CardContent className="space-y-4">
             {/* Mode toggle */}
             <div className="flex rounded-lg border overflow-hidden w-fit">

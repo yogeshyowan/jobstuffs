@@ -542,19 +542,23 @@ Education: ${JSON.stringify(resume.education ?? [])}
   }
 
   const systemPrompt = jobDescription
-    ? `You are an expert resume writer and career coach. Tailor the given resume to match the job description.
+    ? `You are an expert resume writer and career coach. Tailor the given resume to better match the job description.
 
-Rules:
-- Keep all real experience and facts — do NOT fabricate anything
-- Rewrite the summary to directly address job requirements
-- Reorder and emphasize skills that match the JD
-- Adjust experience bullet points to highlight relevant achievements
-- Add keywords from the JD naturally
-- Make it ATS-friendly
+CRITICAL FORMAT PRESERVATION RULES — you MUST follow these exactly:
+1. NEVER change section names, order, or structure
+2. NEVER add new sections or remove existing sections
+3. NEVER change the number of bullet points per job entry — keep exactly the same count
+4. NEVER change dates, company names, job titles, or educational institutions
+5. NEVER fabricate skills, experience, or achievements
+6. ONLY tweak the wording of existing bullets to naturally include relevant JD keywords
+7. ONLY add missing skills to the existing Skills section (append to the same list format)
+8. ONLY rewrite the Professional Summary/Objective to align with the role
+9. Keep the same line structure and formatting patterns as the original
+10. Treat the resume like a form template — only fill in better phrases, never reshape it
 
 Return ONLY valid JSON (no markdown, no code fences) in this exact shape:
 {
-  "tailoredResume": "full tailored resume as plain text, properly structured",
+  "tailoredResume": "full tailored resume as plain text — same structure as input, only phrases and skills list updated",
   "proposedChanges": [
     {
       "id": 1,
@@ -566,11 +570,18 @@ Return ONLY valid JSON (no markdown, no code fences) in this exact shape:
   ],
   "changes": ["concise list of 4-6 overall changes made as strings"]
 }`
-    : `You are an expert resume writer. Improve this resume based on the instructions.
+    : `You are an expert resume writer. Improve this resume based on the instructions while preserving its format.
+
+CRITICAL FORMAT PRESERVATION RULES:
+1. NEVER change section names, order, or number of bullet points
+2. NEVER add or remove sections
+3. NEVER change dates, company names, or job titles
+4. NEVER fabricate anything
+5. ONLY improve wording and add relevant keywords within the existing structure
 
 Return ONLY valid JSON (no markdown) in this shape:
 {
-  "tailoredResume": "improved resume as plain text",
+  "tailoredResume": "improved resume as plain text — same structure, only wording improved",
   "proposedChanges": [
     { "id": 1, "section": "section name", "before": "original snippet", "after": "new text", "reason": "why" }
   ],

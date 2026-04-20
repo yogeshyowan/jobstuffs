@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ResumeInput } from "@/components/resume-input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -201,21 +202,13 @@ export default function ATSCheck() {
                   <FileText className="h-4 w-4 text-indigo-500" /> Your Resume
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div>
-                  <Label className="text-xs text-muted-foreground mb-1 block">
-                    Paste your resume text (copy from Word/PDF)
-                  </Label>
-                  <Textarea
-                    value={resumeText}
-                    onChange={e => setResumeText(e.target.value)}
-                    placeholder="John Smith&#10;john@email.com | (555) 000-0000 | San Francisco, CA&#10;&#10;PROFESSIONAL SUMMARY&#10;Results-driven Software Engineer with 5+ years...&#10;&#10;WORK EXPERIENCE&#10;Senior Engineer — Acme Corp (2021–Present)&#10;• Developed..."
-                    className="min-h-[280px] font-mono text-sm resize-none"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {resumeText.length > 0 ? `${resumeText.split(/\s+/).filter(Boolean).length} words` : "Paste your complete resume for the best analysis"}
-                  </p>
-                </div>
+              <CardContent>
+                <ResumeInput
+                  value={resumeText}
+                  onChange={setResumeText}
+                  rows={14}
+                  required
+                />
               </CardContent>
             </Card>
 

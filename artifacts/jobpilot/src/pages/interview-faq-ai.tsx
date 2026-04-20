@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ResumeInput } from "@/components/resume-input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -225,44 +226,12 @@ export default function InterviewFaqAI() {
             <CardTitle className="text-base">Your Resume</CardTitle>
             <CardDescription>Upload a file or paste your resume text</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div
-              className="border-2 border-dashed rounded-lg p-4 text-center cursor-pointer hover:border-primary/40 hover:bg-primary/5 transition-colors"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={onResumeDrop}
-              onClick={() => resumeInputRef.current?.click()}
-            >
-              <input
-                ref={resumeInputRef}
-                type="file"
-                accept=".pdf,.docx,.doc,.txt"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) { setResumeFile(file); extractFile(file, setExtractingResume, setResumeText); }
-                }}
-              />
-              {resumeFile ? (
-                <div className="flex items-center justify-center gap-2 text-sm text-primary">
-                  <File className="h-4 w-4" /> <span className="font-medium truncate max-w-[180px]">{resumeFile.name}</span>
-                  {extractingResume && <span className="text-xs text-muted-foreground">Extracting…</span>}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <Upload className="h-6 w-6 mx-auto text-muted-foreground/50" />
-                  <p className="text-xs text-muted-foreground">Drop PDF/DOCX/TXT or click to browse</p>
-                </div>
-              )}
-            </div>
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center"><div className="w-full border-t" /></div>
-              <div className="relative flex justify-center text-xs uppercase"><span className="bg-card px-2 text-muted-foreground">or paste below</span></div>
-            </div>
-            <Textarea
-              placeholder="Paste your resume text here…"
+          <CardContent>
+            <ResumeInput
               value={resumeText}
-              onChange={(e) => setResumeText(e.target.value)}
-              className="min-h-[160px] text-sm font-mono resize-none"
+              onChange={setResumeText}
+              rows={9}
+              required
             />
           </CardContent>
         </Card>

@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ResumeInput } from "@/components/resume-input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -153,8 +154,13 @@ function CampaignForm({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-sm font-medium">Your Resume *</label>
-        <Textarea placeholder="Paste your full resume text here. This is used to generate tailored cover letters for each job." value={form.resumeText} onChange={set("resumeText")} className="min-h-[160px] text-sm font-mono resize-none" />
+        <ResumeInput
+          value={form.resumeText}
+          onChange={(text) => setForm(prev => ({ ...prev, resumeText: text }))}
+          label="Your Resume"
+          rows={8}
+          required
+        />
         <p className="text-xs text-muted-foreground">Required — AI uses this to generate cover letters and match your skills to jobs</p>
       </div>
 

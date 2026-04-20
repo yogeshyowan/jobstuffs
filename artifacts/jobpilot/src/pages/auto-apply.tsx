@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { ResumeInput } from "@/components/resume-input";
 import {
   Zap, Upload, Search, CheckCircle2, ChevronDown, ChevronUp, Copy, Check,
   ExternalLink, ArrowRight, Loader2, FileText, Building2, MapPin, Clock,
@@ -526,32 +527,16 @@ export default function AutoApply() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Your Resume</label>
-              <div
-                className="border-2 border-dashed rounded-lg p-4 text-center cursor-pointer hover:border-primary/40 hover:bg-primary/5 transition-colors"
-                onClick={() => fileRef.current?.click()}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { setResumeFile(f); extractFile(f); } }}
-              >
-                <input ref={fileRef} type="file" accept=".pdf,.docx,.doc,.txt" className="hidden"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) { setResumeFile(f); extractFile(f); } }} />
-                {resumeFile ? (
-                  <span className="text-sm text-primary font-medium flex items-center justify-center gap-2">
-                    <FileText className="h-4 w-4" />{resumeFile.name}
-                    {extracting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  </span>
-                ) : (
-                  <div className="space-y-1">
-                    <Upload className="h-5 w-5 mx-auto text-muted-foreground/50" />
-                    <p className="text-xs text-muted-foreground">Drop PDF/DOCX or click to upload</p>
-                  </div>
-                )}
-              </div>
-              <Textarea placeholder="Or paste your resume text here…" value={resumeText} onChange={(e) => setResumeText(e.target.value)} className="min-h-[120px] text-sm font-mono resize-none" />
+              <ResumeInput
+                value={resumeText}
+                onChange={setResumeText}
+                label="Your Resume"
+                rows={6}
+              />
             </div>
 
             <div className="flex justify-end">
-              <Button onClick={handleDiscover} disabled={isSearching || extracting} size="lg" className="gap-2 px-8 bg-violet-600 hover:bg-violet-700">
+              <Button onClick={handleDiscover} disabled={isSearching} size="lg" className="gap-2 px-8 bg-violet-600 hover:bg-violet-700">
                 {isSearching ? <><Loader2 className="h-4 w-4 animate-spin" />Searching…</> : <><Search className="h-4 w-4" />Discover Matching Jobs</>}
               </Button>
             </div>

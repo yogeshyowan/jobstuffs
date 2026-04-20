@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback } from "react";
-import { Upload, FileText, BookOpen, X, Loader2, HardDrive } from "lucide-react";
+import { Upload, FileText, BookOpen, X, Loader2, HardDrive, Link, ExternalLink, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -19,7 +20,7 @@ interface SavedResume {
   isDefault?: boolean;
 }
 
-type Tab = "paste" | "upload" | "saved";
+type Tab = "paste" | "upload" | "saved" | "url";
 
 interface ResumeInputProps {
   value: string;
@@ -77,6 +78,9 @@ export function ResumeInput({
   const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
   const [loadingSaved, setLoadingSaved] = useState(false);
   const [savedLoaded, setSavedLoaded] = useState(false);
+  const [profileUrl, setProfileUrl] = useState("");
+  const [urlFetching, setUrlFetching] = useState(false);
+  const [urlResult, setUrlResult] = useState<{ success: boolean; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadSavedResumes = useCallback(async () => {
@@ -90,7 +94,6 @@ export function ResumeInput({
         setSavedLoaded(true);
       }
     } catch {
-      // silently fail
     } finally {
       setLoadingSaved(false);
     }
@@ -148,10 +151,40 @@ export function ResumeInput({
     setIsDragging(false);
   }
 
+  async function handleFetchUrl() {
+    if (!profileUrl.trim()) return;
+    setUrlFetching(true);
+    setUrlResult(null);
+    try {
+      const res = await fetch(`${API}/api/ai/fetch-profile-text`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: profileUrl.trim() }),
+      });
+      const data = (await res.json()) as { success: boolean; text?: string; error?: string };
+      if (data.success && data.text) {
+        onChange(data.text);
+        setTab("paste");
+        setUrlResult({ success: true, message: "Profile text imported! Review and edit below." });
+        toast.success("Profile imported from URL");
+      } else {
+        setUrlResult({ success: false, message: data.error ?? "Could not import from this URL" });
+      }
+    } catch {
+      setUrlResult({ success: false, message: "Failed to reach the page — it may require login" });
+    } finally {
+      setUrlFetching(false);
+    }
+  }
+
+  const isLinkedIn = profileUrl.includes("linkedin.com");
+  const isNaukri   = profileUrl.includes("naukri.com");
+
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "paste",  label: "Paste Text",   icon: <FileText className="h-3.5 w-3.5" /> },
-    { id: "upload", label: "Upload File",  icon: <Upload className="h-3.5 w-3.5" /> },
-    { id: "saved",  label: "My Resumes",   icon: <BookOpen className="h-3.5 w-3.5" /> },
+    { id: "paste",  label: "Paste Text",      icon: <FileText className="h-3.5 w-3.5" /> },
+    { id: "upload", label: "Upload File",     icon: <Upload className="h-3.5 w-3.5" /> },
+    { id: "saved",  label: "My Resumes",      icon: <BookOpen className="h-3.5 w-3.5" /> },
+    { id: "url",    label: "LinkedIn / Naukri", icon: <Link className="h-3.5 w-3.5" /> },
   ];
 
   return (
@@ -174,7 +207,7 @@ export function ResumeInput({
       )}
 
       <div className="border rounded-lg overflow-hidden bg-card">
-        <div className="flex border-b bg-muted/40">
+        <div className="flex border-b bg-muted/40 overflow-x-auto">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -183,7 +216,7 @@ export function ResumeInput({
                 setTab(t.id);
                 if (t.id === "saved") loadSavedResumes();
               }}
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors flex-1 justify-center
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors flex-1 justify-center whitespace-nowrap
                 ${tab === t.id
                   ? "bg-background text-foreground border-b-2 border-primary"
                   : "text-muted-foreground hover:text-foreground"
@@ -319,6 +352,80 @@ export function ResumeInput({
                     </div>
                   </button>
                 ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "url" && (
+          <div className="p-4 space-y-4">
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-foreground">Paste your LinkedIn or Naukri profile URL</label>
+              <div className="flex gap-2">
+                <Input
+                  value={profileUrl}
+                  onChange={e => { setProfileUrl(e.target.value); setUrlResult(null); }}
+                  placeholder="https://www.linkedin.com/in/yourname  or  https://www.naukri.com/mnjuser/profile"
+                  className="text-sm"
+                  onKeyDown={e => e.key === "Enter" && handleFetchUrl()}
+                />
+                <Button
+                  type="button"
+                  onClick={handleFetchUrl}
+                  disabled={!profileUrl.trim() || urlFetching}
+                  size="sm"
+                  className="shrink-0"
+                >
+                  {urlFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : "Import"}
+                </Button>
+              </div>
+              {profileUrl && (
+                <a
+                  href={profileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-primary underline"
+                >
+                  <ExternalLink className="h-3 w-3" /> Open profile in new tab
+                </a>
+              )}
+            </div>
+
+            {urlResult && (
+              <div className={`flex items-start gap-2 p-3 rounded-lg text-sm ${urlResult.success ? "bg-green-50 dark:bg-green-950/30 text-green-800 dark:text-green-200" : "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200"}`}>
+                {urlResult.success
+                  ? <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                  : <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />}
+                <span>{urlResult.message}</span>
+              </div>
+            )}
+
+            {!urlResult && (
+              <div className="space-y-3">
+                {isLinkedIn && (
+                  <div className="p-3 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-200 dark:border-blue-800">
+                    <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-1">LinkedIn tip</p>
+                    <p className="text-xs text-blue-600 dark:text-blue-400">
+                      If auto-import is blocked, go to your LinkedIn profile → <strong>More</strong> → <strong>Save to PDF</strong>, then upload that PDF using the Upload tab.
+                    </p>
+                  </div>
+                )}
+                {isNaukri && (
+                  <div className="p-3 bg-orange-50 dark:bg-orange-950/30 rounded-lg border border-orange-200 dark:border-orange-800">
+                    <p className="text-xs font-semibold text-orange-700 dark:text-orange-300 mb-1">Naukri tip</p>
+                    <p className="text-xs text-orange-600 dark:text-orange-400">
+                      If auto-import is blocked, login to Naukri → <strong>My Profile</strong> → <strong>Download Resume</strong>, then upload the PDF here.
+                    </p>
+                  </div>
+                )}
+                {!isLinkedIn && !isNaukri && (
+                  <div className="p-3 bg-muted/40 rounded-lg text-xs text-muted-foreground space-y-1">
+                    <p className="font-medium text-foreground">Supported sources:</p>
+                    <p>• <strong>LinkedIn</strong> — paste your public profile URL (e.g. linkedin.com/in/yourname)</p>
+                    <p>• <strong>Naukri</strong> — paste your profile or resume URL</p>
+                    <p className="text-xs mt-1 text-muted-foreground/70">Note: Some pages require login and cannot be imported automatically. Follow the download tips if import fails.</p>
+                  </div>
+                )}
               </div>
             )}
           </div>

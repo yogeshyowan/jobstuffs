@@ -1284,4 +1284,48 @@ Provide the complete ATS analysis JSON.`,
   }
 });
 
+router.post("/ai/fetch-profile-text", async (req, res): Promise<void> => {
+  const { url } = req.body as { url?: string };
+  if (!url || !url.startsWith("http")) {
+    res.status(400).json({ success: false, error: "A valid URL is required" });
+    return;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.5",
+      },
+    });
+    clearTimeout(timer);
+    if (!response.ok) {
+      res.json({ success: false, error: `Page returned ${response.status} — it may require login` });
+      return;
+    }
+    const html = await response.text();
+    const text = html
+      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (text.length < 200) {
+      res.json({ success: false, error: "Not enough text found — page may require login or be blocked" });
+      return;
+    }
+    res.json({ success: true, text: text.slice(0, 8000) });
+  } catch (e: any) {
+    res.json({ success: false, error: e.name === "AbortError" ? "Request timed out" : "Could not fetch the page" });
+  }
+});
+
 export default router;

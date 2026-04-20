@@ -206,6 +206,7 @@ export default function AISearchPage() {
         return;
       }
       setJobs(data.jobs);
+      try { localStorage.setItem("findJobsAI_results", JSON.stringify(data.jobs.slice(0, 30))); } catch {}
       setSearchLinks(data.searchLinks);
       setUsedFallback(data.usedFallback ?? false);
       setHasLocation(data.hasLocation ?? false);

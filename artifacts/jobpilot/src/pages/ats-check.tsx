@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -10,8 +10,9 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CheckCircle2, XCircle, AlertCircle, ChevronDown, ChevronUp,
-  Zap, FileText, Search, Award, TrendingUp, ShieldCheck,
+  Zap, FileText, Search, Award, ShieldCheck,
   Tag, Lightbulb, Star, ArrowRight, Loader2, RotateCcw,
+  Sparkles, MapPin, Briefcase, RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -127,6 +128,16 @@ function CheckRow({ item }: { item: CheckItem }) {
   );
 }
 
+interface CachedJob {
+  id?: string | number;
+  title: string;
+  company: string;
+  location?: string;
+  description: string;
+  source?: string;
+  url?: string;
+}
+
 // ─── Main page ────────────────────────────────────────────
 export default function ATSCheck() {
   const [resumeText, setResumeText] = useState("");
@@ -136,6 +147,47 @@ export default function ATSCheck() {
   const [result, setResult] = useState<ATSResult | null>(null);
   const [error, setError] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
+
+  const [jdTab, setJdTab] = useState<"paste" | "findjobs" | "search">("paste");
+  const [cachedJobs, setCachedJobs] = useState<CachedJob[]>([]);
+  const [jdSearchQuery, setJdSearchQuery] = useState("");
+  const [jdSearchLocation, setJdSearchLocation] = useState("");
+  const [jdSearching, setJdSearching] = useState(false);
+  const [jdSearchResults, setJdSearchResults] = useState<CachedJob[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("findJobsAI_results");
+      if (raw) setCachedJobs(JSON.parse(raw));
+    } catch {}
+  }, []);
+
+  function applyJob(job: CachedJob) {
+    setJobDescription(job.description ?? "");
+    setTargetRole(job.title);
+    setJdTab("paste");
+  }
+
+  async function handleJdSearch() {
+    if (!jdSearchQuery.trim() && !resumeText) return;
+    setJdSearching(true);
+    setJdSearchResults([]);
+    try {
+      const res = await fetch(`${API}/api/ai/search-jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: jdSearchQuery.trim(), location: jdSearchLocation.trim(), resumeText, limit: 10 }),
+      });
+      const data = await res.json() as { jobs?: CachedJob[]; error?: string };
+      if (!res.ok) { setError(data.error ?? "Search failed"); return; }
+      setJdSearchResults(data.jobs ?? []);
+      try { localStorage.setItem("findJobsAI_results", JSON.stringify((data.jobs ?? []).slice(0, 30))); } catch {}
+    } catch {
+      setError("Job search failed. Try again.");
+    } finally {
+      setJdSearching(false);
+    }
+  }
 
   async function analyze() {
     if (!resumeText.trim()) { setError("Please paste your resume text."); return; }
@@ -157,6 +209,7 @@ export default function ATSCheck() {
 
   function reset() {
     setResult(null); setResumeText(""); setJobDescription(""); setTargetRole(""); setError("");
+    setJdTab("paste"); setJdSearchQuery(""); setJdSearchResults([]);
   }
 
   const CATEGORIES = [
@@ -229,30 +282,143 @@ export default function ATSCheck() {
 
           <div className="lg:col-span-2 space-y-4">
             <Card>
-              <CardHeader className="pb-3">
+              <CardHeader className="pb-2">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Search className="h-4 w-4 text-amber-500" /> Job Description
                   <Badge variant="outline" className="text-xs ml-auto">Optional</Badge>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div>
-                  <Label className="text-xs text-muted-foreground mb-1 block">Target Role</Label>
-                  <Input
-                    value={targetRole}
-                    onChange={e => setTargetRole(e.target.value)}
-                    placeholder="e.g. Senior Software Engineer"
-                  />
+              <CardContent className="p-0">
+                {/* JD source tabs */}
+                <div className="flex border-b bg-muted/40 overflow-x-auto">
+                  {([
+                    { id: "paste",    label: "Paste JD",         icon: <FileText className="h-3.5 w-3.5" /> },
+                    { id: "findjobs", label: "FindJobsAI Results", icon: <Sparkles className="h-3.5 w-3.5" /> },
+                    { id: "search",   label: "Find Fresh Jobs",   icon: <Search className="h-3.5 w-3.5" /> },
+                  ] as const).map(t => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setJdTab(t.id)}
+                      className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors flex-1 justify-center whitespace-nowrap
+                        ${jdTab === t.id ? "bg-background text-foreground border-b-2 border-amber-500" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {t.icon}{t.label}
+                    </button>
+                  ))}
                 </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground mb-1 block">Paste job description for keyword match</Label>
-                  <Textarea
-                    value={jobDescription}
-                    onChange={e => setJobDescription(e.target.value)}
-                    placeholder="Paste the full job description here to get a keyword match score and see exactly which skills are missing…"
-                    className="min-h-[180px] text-sm resize-none"
-                  />
-                </div>
+
+                {jdTab === "paste" && (
+                  <div className="p-4 space-y-3">
+                    <div>
+                      <Label className="text-xs text-muted-foreground mb-1 block">Target Role</Label>
+                      <Input
+                        value={targetRole}
+                        onChange={e => setTargetRole(e.target.value)}
+                        placeholder="e.g. Senior Software Engineer"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs text-muted-foreground mb-1 block">Paste job description for keyword match</Label>
+                      <Textarea
+                        value={jobDescription}
+                        onChange={e => setJobDescription(e.target.value)}
+                        placeholder="Paste the full job description here to get a keyword match score and see exactly which skills are missing…"
+                        className="min-h-[160px] text-sm resize-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {jdTab === "findjobs" && (
+                  <div className="p-3">
+                    {cachedJobs.length === 0 ? (
+                      <div className="py-8 text-center text-muted-foreground">
+                        <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                        <p className="text-sm font-medium">No FindJobsAI results yet</p>
+                        <p className="text-xs mt-1">Use <strong>FindJobsAI</strong> to search jobs first, then come back here.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-72 overflow-y-auto">
+                        <div className="flex items-center justify-between mb-1">
+                          <p className="text-xs text-muted-foreground">{cachedJobs.length} jobs — click one to use as JD</p>
+                          <button type="button" onClick={() => {
+                            try { const r = localStorage.getItem("findJobsAI_results"); if (r) setCachedJobs(JSON.parse(r)); } catch {}
+                          }} className="text-xs text-primary underline flex items-center gap-1">
+                            <RefreshCw className="h-3 w-3" />Refresh
+                          </button>
+                        </div>
+                        {cachedJobs.map((job, i) => (
+                          <button key={i} type="button" onClick={() => applyJob(job)}
+                            className="w-full text-left p-3 rounded-lg border border-border hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-amber-950/20 transition-colors">
+                            <div className="font-medium text-sm">{job.title}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                              {job.company && <span className="flex items-center gap-1"><Briefcase className="h-3 w-3" />{job.company}</span>}
+                              {job.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{job.location}</span>}
+                              {job.source && <Badge variant="outline" className="text-[10px] h-4 px-1">{job.source}</Badge>}
+                            </div>
+                            {job.description && (
+                              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{job.description.slice(0, 120)}…</p>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {jdTab === "search" && (
+                  <div className="p-4 space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      Search for fresh jobs{resumeText ? " — your resume will help refine results" : ""}. Click a job to use it as the JD.
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input value={jdSearchQuery} onChange={e => setJdSearchQuery(e.target.value)}
+                          placeholder="Job title or keywords…" className="pl-9 text-sm"
+                          onKeyDown={e => e.key === "Enter" && handleJdSearch()} />
+                      </div>
+                      <div className="relative">
+                        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input value={jdSearchLocation} onChange={e => setJdSearchLocation(e.target.value)}
+                          placeholder="Location (optional)" className="pl-9 text-sm"
+                          onKeyDown={e => e.key === "Enter" && handleJdSearch()} />
+                      </div>
+                    </div>
+                    <Button type="button" onClick={handleJdSearch} disabled={jdSearching} size="sm" className="w-full gap-2 bg-amber-500 hover:bg-amber-600 text-white">
+                      {jdSearching ? <><Loader2 className="h-4 w-4 animate-spin" />Searching…</> : <><Sparkles className="h-4 w-4" />Find Jobs</>}
+                    </Button>
+                    {jdSearchResults.length > 0 && (
+                      <div className="space-y-2 max-h-56 overflow-y-auto">
+                        {jdSearchResults.map((job, i) => (
+                          <button key={i} type="button" onClick={() => applyJob(job)}
+                            className="w-full text-left p-3 rounded-lg border border-border hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-amber-950/20 transition-colors">
+                            <div className="font-medium text-sm">{job.title}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                              {job.company && <span className="flex items-center gap-1"><Briefcase className="h-3 w-3" />{job.company}</span>}
+                              {job.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{job.location}</span>}
+                            </div>
+                            {job.description && (
+                              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{job.description.slice(0, 120)}…</p>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {jobDescription && (
+                  <div className="px-4 pb-3 flex items-center gap-2 border-t pt-2 bg-amber-50/50 dark:bg-amber-950/20">
+                    <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                      JD loaded{targetRole ? ` for "${targetRole}"` : ""} — {jobDescription.split(/\s+/).filter(Boolean).length} words
+                    </p>
+                    <button type="button" onClick={() => { setJobDescription(""); setTargetRole(""); }}
+                      className="ml-auto text-xs text-muted-foreground underline">Clear</button>
+                  </div>
+                )}
               </CardContent>
             </Card>
 

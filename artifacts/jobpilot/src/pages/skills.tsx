@@ -1,16 +1,17 @@
-import { useState } from "react";
-import { useListResumes, useListJobs, useAnalyzeSkillGaps } from "@workspace/api-client-react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { ResumeInput } from "@/components/resume-input";
+import { toast } from "sonner";
 import {
   Wand2, CheckCircle2, XCircle, AlertTriangle, ArrowRight,
   Copy, Check, Download, MessageSquareText, ChevronDown, ChevronUp,
   Lightbulb, Star, Brain, Layers, BookOpen, ExternalLink, Youtube,
-  GraduationCap, FileCode, PlayCircle,
+  GraduationCap, FileCode, PlayCircle, Search, MapPin, Briefcase,
+  Clock, Loader2, Sparkles, Database, RefreshCw,
 } from "lucide-react";
 
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -37,6 +38,47 @@ type FaqItem = {
   tip: string;
 };
 
+interface AnalysisResult {
+  overallScore: number;
+  currentSkills: string[];
+  missingSkills: string[];
+  requiredSkills: string[];
+  recommendations: string[];
+}
+
+interface PickedJob {
+  title: string;
+  company: string;
+  description: string;
+  location?: string;
+  source?: string;
+  url?: string;
+}
+
+interface CachedJob {
+  id: string | number;
+  title: string;
+  company: string;
+  location: string;
+  description: string;
+  source: string;
+  tags: string[];
+  url?: string;
+  matchScore?: number;
+}
+
+interface SavedJob {
+  id: number;
+  title: string;
+  company: string;
+  location?: string;
+  description?: string;
+  status?: string;
+  source?: string;
+}
+
+type JobTab = "findjobs" | "saved" | "search";
+
 const CATEGORY_META: Record<FaqItem["category"], { color: string; icon: React.ReactNode }> = {
   "Skill Gap":  { color: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",      icon: <Brain className="h-3 w-3" /> },
   "Strength":   { color: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300", icon: <Star className="h-3 w-3" /> },
@@ -44,35 +86,274 @@ const CATEGORY_META: Record<FaqItem["category"], { color: string; icon: React.Re
   "Situational":{ color: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300", icon: <Lightbulb className="h-3 w-3" /> },
 };
 
-export default function Skills() {
-  const [selectedResume, setSelectedResume] = useState<string>("");
-  const [selectedJob, setSelectedJob]       = useState<string>("");
-  const [faqs, setFaqs]                     = useState<FaqItem[]>([]);
-  const [faqLoading, setFaqLoading]         = useState(false);
-  const [faqError, setFaqError]             = useState("");
-  const [expandedIdx, setExpandedIdx]       = useState<number | null>(null);
-  const [copied, setCopied]                 = useState(false);
-  const [copiedFaq, setCopiedFaq]           = useState(false);
+function JobCard({ job, onSelect }: { job: PickedJob; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="w-full text-left p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-colors"
+    >
+      <div className="font-medium text-sm">{job.title}</div>
+      <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+        {job.company && <span className="flex items-center gap-1"><Briefcase className="h-3 w-3" />{job.company}</span>}
+        {job.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{job.location}</span>}
+        {job.source && <Badge variant="outline" className="text-[10px] h-4 px-1">{job.source}</Badge>}
+      </div>
+      {job.description && (
+        <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{job.description.slice(0, 120)}…</p>
+      )}
+    </button>
+  );
+}
 
+function JobPicker({ resumeText, onSelect, selected }: {
+  resumeText: string;
+  onSelect: (job: PickedJob) => void;
+  selected: PickedJob | null;
+}) {
+  const [jobTab, setJobTab] = useState<JobTab>("findjobs");
+  const [cachedJobs, setCachedJobs] = useState<CachedJob[]>([]);
+  const [savedJobs, setSavedJobs] = useState<SavedJob[]>([]);
+  const [savedLoading, setSavedLoading] = useState(false);
+  const [savedLoaded, setSavedLoaded] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchLocation, setSearchLocation] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<CachedJob[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("findJobsAI_results");
+      if (raw) setCachedJobs(JSON.parse(raw));
+    } catch {}
+  }, []);
+
+  async function loadSaved() {
+    if (savedLoaded) return;
+    setSavedLoading(true);
+    try {
+      const res = await fetch(`${API}/api/jobs`);
+      if (res.ok) {
+        const data = await res.json() as SavedJob[];
+        setSavedJobs(Array.isArray(data) ? data : []);
+        setSavedLoaded(true);
+      }
+    } catch {}
+    setSavedLoading(false);
+  }
+
+  async function handleSearch() {
+    if (!searchQuery.trim() && !resumeText) return;
+    setSearching(true);
+    setSearchResults([]);
+    try {
+      const res = await fetch(`${API}/api/ai/search-jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: searchQuery.trim(), location: searchLocation.trim(), resumeText, limit: 10 }),
+      });
+      const data = await res.json() as { jobs?: CachedJob[]; error?: string };
+      if (!res.ok) { toast.error(data.error ?? "Search failed"); return; }
+      setSearchResults(data.jobs ?? []);
+      try { localStorage.setItem("findJobsAI_results", JSON.stringify((data.jobs ?? []).slice(0, 30))); } catch {}
+      if ((data.jobs ?? []).length === 0) toast.info("No jobs found. Try different keywords.");
+    } catch {
+      toast.error("Search failed. Please try again.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  const jobTabDefs: { id: JobTab; label: string; icon: React.ReactNode }[] = [
+    { id: "findjobs", label: "FindJobsAI Results", icon: <Sparkles className="h-3.5 w-3.5" /> },
+    { id: "saved",    label: "Saved Jobs",          icon: <Database className="h-3.5 w-3.5" /> },
+    { id: "search",   label: "Search Fresh",        icon: <Search className="h-3.5 w-3.5" /> },
+  ];
+
+  if (selected) {
+    return (
+      <div className="border rounded-lg p-4 bg-primary/5 border-primary/30 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="font-semibold text-sm">{selected.title}</p>
+            <p className="text-xs text-muted-foreground">{selected.company}{selected.location ? ` · ${selected.location}` : ""}</p>
+          </div>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onSelect({ title: "", company: "", description: "" })} className="text-xs h-7">
+            Change
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground line-clamp-2">{selected.description.slice(0, 150)}…</p>
+        <Badge className="bg-primary/10 text-primary border-0 text-xs">Target job selected</Badge>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border rounded-lg overflow-hidden bg-card">
+      <div className="flex border-b bg-muted/40 overflow-x-auto">
+        {jobTabDefs.map(t => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => { setJobTab(t.id); if (t.id === "saved") loadSaved(); }}
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors flex-1 justify-center whitespace-nowrap
+              ${jobTab === t.id ? "bg-background text-foreground border-b-2 border-primary" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {t.icon}{t.label}
+          </button>
+        ))}
+      </div>
+
+      {jobTab === "findjobs" && (
+        <div className="p-3 max-h-72 overflow-y-auto">
+          {cachedJobs.length === 0 ? (
+            <div className="py-8 text-center text-muted-foreground">
+              <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">No FindJobsAI results yet.</p>
+              <p className="text-xs mt-1">Use <strong>FindJobsAI</strong> to search for jobs, then come back here. Or use Search Fresh tab.</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-xs text-muted-foreground">{cachedJobs.length} jobs from last FindJobsAI search</p>
+                <button type="button" onClick={() => {
+                  try { const raw = localStorage.getItem("findJobsAI_results"); if (raw) setCachedJobs(JSON.parse(raw)); } catch {}
+                }} className="text-xs text-primary underline flex items-center gap-1"><RefreshCw className="h-3 w-3" />Refresh</button>
+              </div>
+              {cachedJobs.map((job, i) => (
+                <JobCard key={i} job={job} onSelect={() => onSelect({ title: job.title, company: job.company, description: job.description, location: job.location, source: job.source, url: job.url })} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {jobTab === "saved" && (
+        <div className="p-3 max-h-72 overflow-y-auto">
+          {savedLoading ? (
+            <div className="flex items-center justify-center py-8 gap-2 text-muted-foreground text-sm">
+              <Loader2 className="h-4 w-4 animate-spin" />Loading saved jobs…
+            </div>
+          ) : savedJobs.length === 0 ? (
+            <div className="py-8 text-center text-muted-foreground">
+              <Database className="h-8 w-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">No saved jobs yet.</p>
+              <p className="text-xs mt-1">Save jobs from FindJobsAI or AutoApplyAI.</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {savedJobs.map(job => (
+                <JobCard
+                  key={job.id}
+                  job={{ title: job.title, company: job.company, description: job.description ?? "", location: job.location, source: job.source }}
+                  onSelect={() => onSelect({ title: job.title, company: job.company, description: job.description ?? "", location: job.location, source: job.source })}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {jobTab === "search" && (
+        <div className="p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Job title or keywords…"
+                className="pl-9 text-sm"
+                onKeyDown={e => e.key === "Enter" && handleSearch()}
+              />
+            </div>
+            <div className="relative">
+              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={searchLocation}
+                onChange={e => setSearchLocation(e.target.value)}
+                placeholder="Location (optional)"
+                className="pl-9 text-sm"
+                onKeyDown={e => e.key === "Enter" && handleSearch()}
+              />
+            </div>
+          </div>
+          <Button type="button" onClick={handleSearch} disabled={searching} className="w-full gap-2" size="sm">
+            {searching ? <><Loader2 className="h-4 w-4 animate-spin" />Searching…</> : <><Sparkles className="h-4 w-4" />Find Jobs{resumeText ? " (using your resume)" : ""}</>}
+          </Button>
+          {searchResults.length > 0 && (
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {searchResults.map((job, i) => (
+                <JobCard key={i} job={job} onSelect={() => onSelect({ title: job.title, company: job.company, description: job.description, location: job.location, source: job.source, url: job.url })} />
+              ))}
+            </div>
+          )}
+          {!searching && searchResults.length === 0 && !searchQuery && (
+            <p className="text-xs text-center text-muted-foreground">
+              {resumeText ? "Click Search to find jobs matching your resume" : "Enter keywords to search for jobs"}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Skills() {
+  const [resumeText, setResumeText]           = useState("");
+  const [selectedJobObj, setSelectedJobObj]   = useState<PickedJob | null>(null);
+  const [faqs, setFaqs]                       = useState<FaqItem[]>([]);
+  const [faqLoading, setFaqLoading]           = useState(false);
+  const [faqError, setFaqError]               = useState("");
+  const [expandedIdx, setExpandedIdx]         = useState<number | null>(null);
+  const [copied, setCopied]                   = useState(false);
+  const [copiedFaq, setCopiedFaq]             = useState(false);
   const [skillResources, setSkillResources]   = useState<SkillResources[]>([]);
   const [resourcesLoading, setResourcesLoading] = useState(false);
   const [resourcesError, setResourcesError]   = useState("");
   const [expandedSkill, setExpandedSkill]     = useState<string | null>(null);
+  const [analysis, setAnalysis]               = useState<AnalysisResult | null>(null);
+  const [analyzing, setAnalyzing]             = useState(false);
 
-  const { data: resumes } = useListResumes();
-  const { data: jobs }    = useListJobs();
-  const analyzeGaps       = useAnalyzeSkillGaps();
-  const analysis          = analyzeGaps.data;
+  function handleJobSelect(job: PickedJob) {
+    if (!job.title) { setSelectedJobObj(null); return; }
+    setSelectedJobObj(job);
+  }
 
-  const selectedJobObj = jobs?.find(j => j.id === Number(selectedJob));
-
-  function handleAnalyze() {
-    if (selectedResume && selectedJob) {
-      setFaqs([]);
-      setFaqError("");
-      setSkillResources([]);
-      setResourcesError("");
-      analyzeGaps.mutate({ data: { resumeId: Number(selectedResume), jobId: Number(selectedJob) } });
+  async function handleAnalyze() {
+    if (!resumeText.trim()) { toast.error("Please provide your resume text."); return; }
+    if (!selectedJobObj?.title) { toast.error("Please select a target job."); return; }
+    if (!selectedJobObj.description?.trim()) { toast.error("The selected job has no description. Please choose a different job."); return; }
+    setFaqs([]);
+    setFaqError("");
+    setSkillResources([]);
+    setResourcesError("");
+    setAnalysis(null);
+    setAnalyzing(true);
+    try {
+      const res = await fetch(`${API}/api/ai/analyze-skill-gaps-raw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resumeText, jdText: selectedJobObj.description }),
+      });
+      const data = await res.json() as {
+        matchScore?: number; overallScore?: number;
+        currentSkills?: string[]; missingSkills?: string[];
+        requiredSkills?: string[]; recommendations?: string[];
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? "Analysis failed");
+      setAnalysis({
+        overallScore:    data.matchScore ?? data.overallScore ?? 0,
+        currentSkills:   data.currentSkills ?? [],
+        missingSkills:   data.missingSkills ?? [],
+        requiredSkills:  data.requiredSkills ?? [],
+        recommendations: data.recommendations ?? [],
+      });
+    } catch (e: any) {
+      toast.error(e.message ?? "Analysis failed");
+    } finally {
+      setAnalyzing(false);
     }
   }
 
@@ -102,7 +383,7 @@ export default function Skills() {
     setFaqLoading(true);
     setFaqError("");
     try {
-      const res = await fetch("/api/ai/interview-faq", {
+      const res = await fetch(`${API}/api/ai/interview-faq`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -127,12 +408,10 @@ export default function Skills() {
 
   function formatAnalysisText(): string {
     if (!analysis) return "";
-    const job  = selectedJobObj ? `${selectedJobObj.title} — ${selectedJobObj.company}` : "Selected Job";
-    const resume = resumes?.find(r => r.id === Number(selectedResume))?.title ?? "Selected Resume";
+    const job = selectedJobObj ? `${selectedJobObj.title} — ${selectedJobObj.company}` : "Selected Job";
     const lines: string[] = [
       "SKILL GAP ANALYSIS REPORT",
       `Generated: ${new Date().toLocaleDateString()}`,
-      `Resume:    ${resume}`,
       `Role:      ${job}`,
       "",
       "─────────────────────────────────────────",
@@ -188,37 +467,27 @@ export default function Skills() {
   }
 
   function downloadWord(content: string, filename: string) {
-    const title = filename;
     const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head><meta charset="utf-8"><title>${title}</title>
+<head><meta charset="utf-8"><title>${filename}</title>
 <style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.6;white-space:pre-wrap}</style>
-<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
 </head><body>${content.replace(/\n/g, "<br>")}</body></html>`;
     const blob = new Blob(["\ufeff", html], { type: "application/msword" });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement("a");
-    a.href     = url;
-    a.download = `${filename.replace(/\s+/g, "_")}.doc`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    a.href = url; a.download = `${filename.replace(/\s+/g, "_")}.doc`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
   }
 
   function downloadPDF(content: string, title: string) {
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title>
-<style>
-  body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.7;max-width:780px;margin:0 auto;padding:32px;white-space:pre-wrap;color:#111}
-  h1{font-size:14pt;margin-bottom:2px}p.sub{color:#555;font-size:9pt;margin:0 0 20px}
-  @media print{@page{margin:20mm}body{padding:0}}
-</style></head>
-<body><h1>${title}</h1><p class="sub">Generated by JobstuffsAI · ${new Date().toLocaleDateString()}</p>
+<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.7;max-width:780px;margin:0 auto;padding:32px;white-space:pre-wrap;color:#111}
+@media print{@page{margin:20mm}body{padding:0}}</style></head>
+<body><h1>${title}</h1><p>Generated by JobstuffsAI · ${new Date().toLocaleDateString()}</p>
 ${content.replace(/\n/g, "<br>")}</body></html>`;
     const win = window.open("", "_blank");
     if (!win) return;
-    win.document.write(html);
-    win.document.close();
-    win.focus();
+    win.document.write(html); win.document.close(); win.focus();
     setTimeout(() => win.print(), 400);
   }
 
@@ -232,40 +501,37 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
       <Card>
         <CardHeader>
           <CardTitle>Analyze Your Fit</CardTitle>
-          <CardDescription>Select a resume and a target job to see how well your skills match</CardDescription>
+          <CardDescription>
+            Choose your resume and a target job — we'll show exactly how your skills match and what to work on
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="grid gap-2">
-              <Label>Resume</Label>
-              <Select value={selectedResume} onValueChange={setSelectedResume}>
-                <SelectTrigger data-testid="select-resume"><SelectValue placeholder="Choose a resume" /></SelectTrigger>
-                <SelectContent>
-                  {resumes?.map(r => <SelectItem key={r.id} value={String(r.id)}>{r.title}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label>Target Job</Label>
-              <Select value={selectedJob} onValueChange={setSelectedJob}>
-                <SelectTrigger data-testid="select-job"><SelectValue placeholder="Choose a job" /></SelectTrigger>
-                <SelectContent>
-                  {jobs?.map(j => <SelectItem key={j.id} value={String(j.id)}>{j.title} — {j.company}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-end">
-              <Button
-                onClick={handleAnalyze}
-                disabled={!selectedResume || !selectedJob || analyzeGaps.isPending}
-                className="w-full"
-                data-testid="button-analyze"
-              >
-                {analyzeGaps.isPending ? "Analyzing…" : "Analyze Skills"}
-                <Wand2 className="h-4 w-4 ml-2" />
-              </Button>
-            </div>
+        <CardContent className="space-y-6">
+          <div>
+            <ResumeInput
+              value={resumeText}
+              onChange={setResumeText}
+              label="Your Resume"
+              required
+              rows={8}
+            />
           </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Target Job <span className="text-red-500">*</span></label>
+            <p className="text-xs text-muted-foreground -mt-1">
+              Pick from your last FindJobsAI search, your saved jobs, or search fresh now
+            </p>
+            <JobPicker resumeText={resumeText} onSelect={handleJobSelect} selected={selectedJobObj} />
+          </div>
+
+          <Button
+            onClick={handleAnalyze}
+            disabled={!resumeText.trim() || !selectedJobObj?.title || analyzing}
+            className="w-full"
+            data-testid="button-analyze"
+          >
+            {analyzing ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Analyzing Skills…</> : <><Wand2 className="h-4 w-4 mr-2" />Analyze Skills</>}
+          </Button>
         </CardContent>
       </Card>
 
@@ -548,7 +814,6 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
 
               {faqs.length > 0 && !faqLoading && (
                 <div className="space-y-3">
-                  {/* Legend */}
                   <div className="flex flex-wrap gap-2 pb-2 border-b">
                     {(Object.keys(CATEGORY_META) as FaqItem["category"][]).map(cat => (
                       <span key={cat} className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${CATEGORY_META[cat].color}`}>
@@ -605,11 +870,11 @@ ${content.replace(/\n/g, "<br>")}</body></html>`;
         </div>
       )}
 
-      {!analysis && !analyzeGaps.isPending && (
+      {!analysis && !analyzing && (
         <Card className="p-12 text-center">
           <div className="text-muted-foreground space-y-2">
             <Wand2 className="h-12 w-12 mx-auto opacity-20" />
-            <p className="text-lg font-medium">Select a resume and job to analyze</p>
+            <p className="text-lg font-medium">Choose your resume and a target job to analyze</p>
             <p className="text-sm">We'll show you how well your skills match the job requirements</p>
           </div>
         </Card>

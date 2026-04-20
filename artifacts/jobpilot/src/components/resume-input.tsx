@@ -43,8 +43,9 @@ function savedResumeToText(r: SavedResume): string {
     lines.push("");
   }
   if (r.skills?.length) {
+    const skillsArr = Array.isArray(r.skills) ? r.skills : String(r.skills).split(",").map((s: string) => s.trim()).filter(Boolean);
     lines.push("SKILLS");
-    lines.push(r.skills.join(", "));
+    lines.push(skillsArr.join(", "));
     lines.push("");
   }
   if (r.experience?.length) {
@@ -342,7 +343,12 @@ export function ResumeInput({
                         {resume.email && <p className="text-xs text-muted-foreground">{resume.email}</p>}
                         {resume.skills?.length ? (
                           <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                            {resume.skills.slice(0, 5).join(", ")}{resume.skills.length > 5 ? "…" : ""}
+                            {(() => {
+                              const skills = Array.isArray(resume.skills)
+                                ? resume.skills
+                                : String(resume.skills).split(",").map((s: string) => s.trim()).filter(Boolean);
+                              return skills.slice(0, 5).join(", ") + (skills.length > 5 ? "…" : "");
+                            })()}
                           </p>
                         ) : null}
                       </div>

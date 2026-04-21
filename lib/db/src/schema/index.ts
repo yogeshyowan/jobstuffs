@@ -7,3 +7,5 @@ export * from "./activities";
 export * from "./users";
 export * from "./campaigns";
 export * from "./autofill";
+export * from "./blogs";
+export * from "./testimonials";

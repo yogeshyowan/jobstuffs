@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import {
   Zap, Copy, Check, RefreshCw, AlertCircle, ChevronDown, ChevronRight,
   Plug, ArrowRight, Table2, Mail, Clock, Rss, ExternalLink, Shield,
-  BookOpen, CheckCircle2,
+  BookOpen, CheckCircle2, FileText, Star,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -69,8 +69,12 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
+const PUBLISH_ENDPOINT = `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/publish/blog`;
+const TESTIMONIALS_ENDPOINT = `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/testimonials`;
+
 export default function ZapierSetup() {
   const [webhookToken, setWebhookToken] = useState<string>("");
+  const [publishToken, setPublishToken] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
 
@@ -84,10 +88,13 @@ export default function ZapierSetup() {
     if (!t) { toast.error("Please log in first"); return; }
     setLoading(true);
     try {
-      const r = await fetch(`${API}/api/webhooks/token`, { headers: { Authorization: `Bearer ${t}` } });
-      const d = await r.json() as { webhookToken?: string };
-      if (d.webhookToken) setWebhookToken(d.webhookToken);
-    } catch { toast.error("Could not load webhook token"); }
+      const [wh, pub] = await Promise.all([
+        fetch(`${API}/api/webhooks/token`, { headers: { Authorization: `Bearer ${t}` } }).then(r => r.json()),
+        fetch(`${API}/api/publish/token`, { headers: { Authorization: `Bearer ${t}` } }).then(r => r.json()),
+      ]);
+      if (wh.webhookToken) setWebhookToken(wh.webhookToken);
+      if (pub.publishToken) setPublishToken(pub.publishToken);
+    } catch { toast.error("Could not load tokens"); }
     setLoading(false);
   }
 
@@ -191,6 +198,80 @@ export default function ZapierSetup() {
               </div>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Blog Publish Webhook */}
+      <Card className="border-blue-200 bg-blue-50/50 dark:bg-blue-950/20 dark:border-blue-900">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <FileText className="h-4 w-4 text-blue-500" /> Blog Publish URL
+          </CardTitle>
+          <CardDescription>
+            POST to this URL from any blog writer tool, CMS, or Zapier workflow to publish articles directly to your <a href="/blog" className="underline">Career Insights</a> page.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {!loggedIn && (
+            <div className="flex items-center gap-2 text-sm text-amber-600 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              Please <a href="/login" className="underline font-medium">log in</a> to view your publish token.
+            </div>
+          )}
+          {loggedIn && publishToken && (
+            <div className="space-y-3">
+              <CopyField label="Blog Publish URL (POST)" value={PUBLISH_ENDPOINT} />
+              <CopyField label="Publish Token (x-publish-token header)" value={publishToken} />
+              <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Example POST body</p>
+                <pre className="text-xs font-mono text-foreground overflow-x-auto whitespace-pre-wrap">{JSON.stringify({
+                  publishToken: "your_publish_token",
+                  title: "How to Write a Standout Resume in 2026",
+                  excerpt: "Short description shown on the blog listing page...",
+                  content: "Full article content in plain text or markdown...",
+                  author: "Jane Smith",
+                  category: "Resume Tips",
+                  featured: false,
+                  readTime: "5 min read",
+                }, null, 2)}</pre>
+              </div>
+              <div className="text-xs text-muted-foreground space-y-1">
+                <p><strong>Required:</strong> <code className="bg-muted px-1 rounded">title</code></p>
+                <p><strong>Optional:</strong> <code className="bg-muted px-1 rounded">excerpt</code>, <code className="bg-muted px-1 rounded">content</code>, <code className="bg-muted px-1 rounded">author</code>, <code className="bg-muted px-1 rounded">category</code>, <code className="bg-muted px-1 rounded">featured</code>, <code className="bg-muted px-1 rounded">tags</code>, <code className="bg-muted px-1 rounded">imageUrl</code>, <code className="bg-muted px-1 rounded">slug</code>, <code className="bg-muted px-1 rounded">readTime</code></p>
+                <p className="flex items-center gap-1 text-green-600"><CheckCircle2 className="h-3.5 w-3.5" /> Posts appear instantly on <a href="/blog" className="underline">/blog</a></p>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Reviews / Testimonials URL */}
+      <Card className="border-yellow-200 bg-yellow-50/50 dark:bg-yellow-950/20 dark:border-yellow-900">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Star className="h-4 w-4 text-yellow-500" /> Reviews & Testimonials
+          </CardTitle>
+          <CardDescription>
+            Users submit reviews directly from the <a href="/testimonials" className="underline">Testimonials page</a>. You can also POST to the API to add reviews programmatically.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <CopyField label="Submit Review URL (POST — no token required)" value={TESTIMONIALS_ENDPOINT} />
+          <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Example POST body</p>
+            <pre className="text-xs font-mono text-foreground overflow-x-auto whitespace-pre-wrap">{JSON.stringify({
+              name: "Jane Smith",
+              role: "Software Engineer",
+              company: "Landed at Acme Corp",
+              rating: 5,
+              text: "JobstuffsAI helped me land my dream role in just 3 weeks...",
+            }, null, 2)}</pre>
+          </div>
+          <div className="text-xs text-muted-foreground space-y-1">
+            <p><strong>Required:</strong> <code className="bg-muted px-1 rounded">name</code>, <code className="bg-muted px-1 rounded">text</code> (min 20 chars)</p>
+            <p><strong>Optional:</strong> <code className="bg-muted px-1 rounded">role</code>, <code className="bg-muted px-1 rounded">company</code>, <code className="bg-muted px-1 rounded">rating</code> (1-5)</p>
+            <p className="flex items-center gap-1 text-amber-600"><AlertCircle className="h-3.5 w-3.5" /> Reviews need admin approval before appearing — use <code className="bg-muted px-1 rounded">PATCH /api/testimonials/:id/approve</code> with your auth token.</p>
+          </div>
         </CardContent>
       </Card>
 

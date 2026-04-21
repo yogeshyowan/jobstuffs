@@ -149,7 +149,8 @@ router.post("/webhooks/auto-apply", async (req, res): Promise<void> => {
 });
 
 // ─── POST /api/webhooks/loop-apply ──────────────────────────
-// Zapier calls this with an array of jobs → applies to all (max 10)
+// Accepts EITHER a flat single job payload OR a { jobs: [...] } array.
+// Both are valid — single jobs are wrapped into an array automatically.
 router.post("/webhooks/loop-apply", async (req, res): Promise<void> => {
   const token = (req.headers["x-webhook-token"] as string) ?? req.body.webhookToken;
   if (!token) { res.status(401).json({ error: "Missing x-webhook-token header" }); return; }
@@ -157,12 +158,24 @@ router.post("/webhooks/loop-apply", async (req, res): Promise<void> => {
   const userId = verifyWebhookToken(token);
   if (!userId) { res.status(401).json({ error: "Invalid webhook token" }); return; }
 
-  const { jobs } = req.body as {
+  const body = req.body as {
     jobs?: Array<{ jobTitle: string; company: string; jobDescription: string; jobUrl?: string; jobLocation?: string }>;
+    jobTitle?: string; company?: string; jobDescription?: string;
+    jobUrl?: string; jobLocation?: string; notes?: string;
   };
 
-  if (!Array.isArray(jobs) || jobs.length === 0) {
-    res.status(400).json({ error: "jobs array is required and must not be empty" });
+  // Accept flat single-job payload (same shape as /auto-apply)
+  let jobs: Array<{ jobTitle: string; company: string; jobDescription: string; jobUrl?: string; jobLocation?: string; notes?: string }>;
+  if (Array.isArray(body.jobs) && body.jobs.length > 0) {
+    jobs = body.jobs;
+  } else if (body.jobTitle && body.company && body.jobDescription) {
+    jobs = [{ jobTitle: body.jobTitle, company: body.company, jobDescription: body.jobDescription, jobUrl: body.jobUrl, jobLocation: body.jobLocation, notes: body.notes }];
+  } else {
+    res.status(400).json({
+      error: "Send either a 'jobs' array OR flat fields: jobTitle, company, jobDescription (required), jobUrl, jobLocation (optional)",
+      example_single: { jobTitle: "Software Engineer", company: "Acme Corp", jobDescription: "...", jobUrl: "https://...", jobLocation: "New York, NY" },
+      example_batch: { jobs: [{ jobTitle: "Software Engineer", company: "Acme Corp", jobDescription: "..." }] },
+    });
     return;
   }
 
